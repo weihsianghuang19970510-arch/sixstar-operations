@@ -75,7 +75,6 @@ const permissionModules: Array<[PermissionModule, string]> = [
   ["schedule", "排班"],
   ["settings", "系統設定"],
   ["accounts", "帳號管理"],
-  ["aiAssistant", "AI 助理"],
 ];
 const permissionActions: Array<[PermissionAction, string]> = [
   ["view", "查看"],

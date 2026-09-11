@@ -18,7 +18,6 @@ import { applyTypographySettings } from "./lib/typography"
 import { PermissionProvider } from "./context/PermissionContext"
 import { DEFAULT_SETTINGS, type PermissionModule, type SystemSettings } from "./types/domain"
 import chickenLogo from "./assets/sixstar-chicken.png"
-import OwnerAssistant from "./components/OwnerAssistant"
 
 type Page="dashboard"|"business"|"purchases"|"waste"|"fixed"|"variable"|"people"|"schedule"|"settings"|"salesHub"|"peopleHub"
 type MobileTab="dashboard"|"sales"|"people"|"management"
@@ -133,7 +132,6 @@ export default function App(){
     {id:"people" as MobileTab,label:labelFor("people","員工管理"),icon:Users,visible:peopleItems.length>0},
     {id:"management" as MobileTab,label:labelFor("settings","系統設定"),icon:Settings2,visible:allowed("settings")},
   ].map(item=>{const Icon=item.icon,active=mobileTab===item.id;return <button key={item.id} disabled={!item.visible} onClick={()=>item.visible&&switchMobile(item.id)} className={`relative flex min-h-[64px] flex-col items-center justify-center gap-1 text-[11px] transition ${active?"mobile-nav-active text-white":"text-zinc-600"} ${!item.visible?"opacity-25":""}`}><span className={`absolute top-0 h-px bg-white transition-all ${active?"w-full opacity-100":"w-0 opacity-0"}`}/><Icon size={19}/><span>{item.label}</span></button>})}</nav>
-  {can(user,settings,"aiAssistant","view")&&<OwnerAssistant isSuperAdmin={isSuperAdmin}/>} 
  </div></PermissionProvider>
 }
 
