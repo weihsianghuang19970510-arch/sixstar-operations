@@ -36,10 +36,11 @@ function extractText(result: Record<string, unknown>): string {
 export default async function handler(request: VercelRequest, response: ServerResponse): Promise<void> {
   if (request.method !== "POST") return sendJson(response, { error: "僅支援 POST" }, 405)
 
-  const apiKey = process.env.OPENAI_API_KEY
+  const groqKey = process.env.GROQ_API_KEY
+  const openaiKey = process.env.OPENAI_API_KEY
   const supabaseUrl = process.env.VITE_SUPABASE_URL
   const anonKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY
-  if (!apiKey || !supabaseUrl || !anonKey) return sendJson(response, { error: "伺服器尚未完成 AI 或資料庫設定" }, 503)
+  if ((!groqKey && !openaiKey) || !supabaseUrl || !anonKey) return sendJson(response, { error: "伺服器尚未完成 AI 或資料庫設定" }, 503)
 
   const authorization = String(request.headers.authorization || "")
   const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : ""
@@ -112,21 +113,40 @@ export default async function handler(request: VercelRequest, response: ServerRe
 目前此介面只有查詢與分析權限。使用者角色是 ${role}。若角色不是 super_admin，遇到新增、修改、刪除、規則或網站變更要求時，必須拒絕並說明只有超級管理員可執行。若角色是 super_admin，請整理成「待確認的變更建議」，列出目標、欄位、新值、影響與風險，清楚說明尚未執行，絕不能假裝已修改。
 營運資料 JSON：${JSON.stringify(snapshot)}`
 
-  const openaiResponse = await fetch("https://api.openai.com/v1/responses", {
-    method: "POST",
-    headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
-    body: JSON.stringify({
-      model: "gpt-5-mini",
-      instructions: systemPrompt,
-      input: messages,
-      max_output_tokens: 1200,
-    }),
-  })
-  const result = await openaiResponse.json() as Record<string, unknown>
-  if (!openaiResponse.ok) {
-    const detail = result.error && typeof result.error === "object" ? String((result.error as { message?: unknown }).message || "") : ""
-    return sendJson(response, { error: detail || "AI 目前無法回應，請稍後再試" }, 502)
+  let answer = ""
+  if (groqKey) {
+    const groqResponse = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: { authorization: `Bearer ${groqKey}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        model: "qwen/qwen3.6-27b",
+        messages: [{ role: "system", content: systemPrompt }, ...messages],
+        temperature: 0.2,
+        max_completion_tokens: 1200,
+      }),
+    })
+    const result = await groqResponse.json() as Record<string, unknown>
+    if (!groqResponse.ok) {
+      const detail = result.error && typeof result.error === "object" ? String((result.error as { message?: unknown }).message || "") : ""
+      const friendly = groqResponse.status === 429 ? "免費 AI 今日或目前時段的使用額度已滿，請稍後再試。" : "免費 AI 目前無法回應，請稍後再試。"
+      return sendJson(response, { error: detail ? `${friendly}（${detail}）` : friendly }, groqResponse.status === 429 ? 429 : 502)
+    }
+    const choices = Array.isArray(result.choices) ? result.choices : []
+    const first = choices[0] && typeof choices[0] === "object" ? choices[0] as { message?: { content?: unknown } } : null
+    answer = typeof first?.message?.content === "string" ? first.message.content.trim() : ""
+  } else {
+    const openaiResponse = await fetch("https://api.openai.com/v1/responses", {
+      method: "POST",
+      headers: { authorization: `Bearer ${openaiKey}`, "content-type": "application/json" },
+      body: JSON.stringify({ model: "gpt-5-mini", instructions: systemPrompt, input: messages, max_output_tokens: 1200 }),
+    })
+    const result = await openaiResponse.json() as Record<string, unknown>
+    if (!openaiResponse.ok) {
+      const detail = result.error && typeof result.error === "object" ? String((result.error as { message?: unknown }).message || "") : ""
+      const noCredit = /credit|quota|billing/i.test(detail)
+      return sendJson(response, { error: noCredit ? "網站 AI 額度目前尚未啟用；營運系統其他功能不受影響。" : (detail || "AI 目前無法回應，請稍後再試") }, noCredit ? 402 : 502)
+    }
+    answer = extractText(result)
   }
-  const answer = extractText(result)
   return sendJson(response, { answer: answer || "AI 沒有產生回覆，請換個方式提問。" })
 }
