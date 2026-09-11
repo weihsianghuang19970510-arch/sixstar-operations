@@ -113,7 +113,7 @@ export default async function handler(request: VercelRequest, response: ServerRe
 目前此介面只有查詢與分析權限。使用者角色是 ${role}。若角色不是 super_admin，遇到新增、修改、刪除、規則或網站變更要求時，必須拒絕並說明只有超級管理員可執行。若角色是 super_admin，請整理成「待確認的變更建議」，列出目標、欄位、新值、影響與風險，清楚說明尚未執行，絕不能假裝已修改。
 營運資料 JSON：${JSON.stringify(snapshot)}`
 
-  let answer = ""
+  let answer: string
   if (groqKey) {
     const groqResponse = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
