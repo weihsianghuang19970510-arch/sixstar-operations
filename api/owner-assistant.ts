@@ -54,7 +54,20 @@ export default async function handler(request: VercelRequest, response: ServerRe
 
   const { data: context, error: contextError } = await supabase.rpc("get_my_app_context")
   const role = context && typeof context === "object" ? String((context as Record<string, unknown>).role || "") : ""
-  if (contextError || role !== "super_admin") return sendJson(response, { error: "只有系統擁有者可以使用 AI 助理" }, 403)
+  if (contextError || !role) return sendJson(response, { error: "無法確認帳號角色" }, 403)
+
+  const { data: settingRow, error: settingError } = await supabase
+    .from("app_settings")
+    .select("value")
+    .eq("setting_key", "system")
+    .maybeSingle()
+  if (settingError) return sendJson(response, { error: `讀取 AI 權限失敗：${settingError.message}` }, 500)
+  const systemSettings = settingRow?.value && typeof settingRow.value === "object" ? settingRow.value as Record<string, unknown> : {}
+  const rolePermissions = systemSettings.rolePermissions && typeof systemSettings.rolePermissions === "object" ? systemSettings.rolePermissions as Record<string, unknown> : {}
+  const roleRules = rolePermissions[role] && typeof rolePermissions[role] === "object" ? rolePermissions[role] as Record<string, unknown> : {}
+  const aiRules = roleRules.aiAssistant && typeof roleRules.aiAssistant === "object" ? roleRules.aiAssistant as Record<string, unknown> : {}
+  const aiEnabled = role === "super_admin" || aiRules.view !== false
+  if (!aiEnabled) return sendJson(response, { error: "你的角色目前未開放 AI 助理權限" }, 403)
 
   let body: { messages?: ChatMessage[] }
   try {
@@ -71,12 +84,12 @@ export default async function handler(request: VercelRequest, response: ServerRe
   const today = new Date().toISOString().slice(0, 10)
   const monthStart = `${today.slice(0, 7)}-01`
   const [stores, products, business, purchases, waste, variableCosts] = await Promise.all([
-    supabase.from("stores").select("id,code,name,active").order("code").limit(100),
-    supabase.from("products").select("id,code,name,category,packaging_spec,units_per_box,units_per_pack,units_per_serving,unit,reference_cost,active").order("code").limit(300),
-    supabase.from("business_records").select("business_date,store_id,revenue,cash_amount,electronic_payment_amount,delivery_platform_amount").is("deleted_at", null).gte("business_date", monthStart).order("business_date", { ascending: false }).limit(500),
-    supabase.from("purchases").select("purchase_date,store_id,category,supplier_name,amount,product_id,quantity,unit").is("deleted_at", null).gte("purchase_date", monthStart).order("purchase_date", { ascending: false }).limit(500),
-    supabase.from("waste_records").select("waste_date,store_id,product_name,quantity,unit,total_cost").is("deleted_at", null).gte("waste_date", monthStart).order("waste_date", { ascending: false }).limit(500),
-    supabase.from("variable_costs").select("cost_date,store_id,category_id,description,amount").is("deleted_at", null).gte("cost_date", monthStart).order("cost_date", { ascending: false }).limit(500),
+    supabase.from("stores").select("*").is("deleted_at", null).order("code").limit(100),
+    supabase.from("products").select("*").is("deleted_at", null).order("code").limit(300),
+    supabase.from("business_records").select("*").is("deleted_at", null).gte("business_date", monthStart).order("business_date", { ascending: false }).limit(500),
+    supabase.from("purchases").select("*").is("deleted_at", null).gte("purchase_date", monthStart).order("purchase_date", { ascending: false }).limit(500),
+    supabase.from("waste_records").select("*").is("deleted_at", null).gte("waste_date", monthStart).order("waste_date", { ascending: false }).limit(500),
+    supabase.from("variable_costs").select("*").is("deleted_at", null).gte("cost_date", monthStart).order("cost_date", { ascending: false }).limit(500),
   ])
 
   const databaseErrors = [stores, products, business, purchases, waste, variableCosts].flatMap((result) => result.error ? [result.error.message] : [])
@@ -84,6 +97,7 @@ export default async function handler(request: VercelRequest, response: ServerRe
 
   const snapshot = {
     generatedAt: new Date().toISOString(),
+    viewer: { id: authData.user.id, role, fullName: context && typeof context === "object" ? (context as Record<string, unknown>).full_name : null },
     range: `${monthStart}～${today}`,
     stores: stores.data,
     products: products.data,
@@ -92,10 +106,10 @@ export default async function handler(request: VercelRequest, response: ServerRe
     wasteRecords: waste.data,
     variableCosts: variableCosts.data,
   }
-  const systemPrompt = `你是「六星 AI 營運助理」，只服務已驗證的系統擁有者。請使用繁體中文，先直接回答結論，再列必要明細。金額以新台幣表示。
-你會收到本月即時營運資料快照。只能依據提供資料回答；資料不足時要明說，禁止捏造。
+  const systemPrompt = `你是「六星 AI 營運助理」，服務已登入的公司使用者。請使用繁體中文，先直接回答結論，再列必要明細。金額以新台幣表示。
+你會收到經 Supabase RLS 依該使用者角色與門市範圍過濾的本月即時營運資料快照。只能依據提供資料回答；資料不足時要明說，禁止捏造，也不可推測其他門市資料。
 計算規則：總營收＝現金＋電子支付＋外送平台；食材成本率＝食材相關進貨或成本÷營業收入×100%；報廢成本使用紀錄中的 total_cost；變動成本使用 amount。
-目前你只有查詢與分析權限。若使用者要求新增、修改、刪除資料或更改網站，請整理成「變更建議」，清楚列出目標、欄位、新值與風險，並明確說明尚未執行，不能假裝已修改。
+目前此介面只有查詢與分析權限。使用者角色是 ${role}。若角色不是 super_admin，遇到新增、修改、刪除、規則或網站變更要求時，必須拒絕並說明只有超級管理員可執行。若角色是 super_admin，請整理成「待確認的變更建議」，列出目標、欄位、新值、影響與風險，清楚說明尚未執行，絕不能假裝已修改。
 營運資料 JSON：${JSON.stringify(snapshot)}`
 
   const openaiResponse = await fetch("https://api.openai.com/v1/responses", {

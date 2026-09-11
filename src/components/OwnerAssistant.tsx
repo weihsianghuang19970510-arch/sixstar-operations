@@ -6,7 +6,7 @@ type Message = { role: "user" | "assistant"; content: string }
 
 const starters = ["整理本月營運重點", "哪間門市營收最高？", "分析本月食材與報廢成本"]
 
-export default function OwnerAssistant() {
+export default function OwnerAssistant({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   const [open, setOpen] = useState(false)
   const [input, setInput] = useState("")
   const [sending, setSending] = useState(false)
@@ -50,7 +50,7 @@ export default function OwnerAssistant() {
       <section className="owner-ai-panel" role="dialog" aria-modal="true" aria-label="六星 AI 營運助理">
         <header className="owner-ai-header">
           <div className="owner-ai-icon"><Bot size={20}/></div>
-          <div><div className="owner-ai-title">六星 AI 營運助理</div><div className="owner-ai-owner">已驗證擁有者 · 即時營運資料</div></div>
+          <div><div className="owner-ai-title">六星 AI 營運助理</div><div className="owner-ai-owner">{isSuperAdmin ? "已驗證超級管理員 · 可提出系統變更" : "已驗證使用者 · 依原有權限查詢"}</div></div>
           <button type="button" className="owner-ai-close" onClick={() => setOpen(false)} aria-label="關閉"><X size={19}/></button>
         </header>
         <div className="owner-ai-messages">
@@ -63,7 +63,7 @@ export default function OwnerAssistant() {
           <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void send() } }} placeholder="例如：比較各門市本月營收與成本…" rows={2}/>
           <button type="button" onClick={() => void send()} disabled={!input.trim() || sending} aria-label="送出"><Send size={18}/></button>
         </div>
-        <div className="owner-ai-notice">AI 可查詢與分析；任何資料或網站變更都必須先由你確認。</div>
+        <div className="owner-ai-notice">{isSuperAdmin ? "完整變更僅限超級管理員，執行前仍會要求確認。" : "AI 僅能依你的門市與模組權限查詢，不可修改資料。"}</div>
       </section>
     </div>}
   </>

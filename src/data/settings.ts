@@ -414,6 +414,7 @@ const MODULE_TO_DB: Record<PermissionModule, string> = {
   schedule: "schedules",
   settings: "settings",
   accounts: "permissions_admin",
+  aiAssistant: "ai_assistant",
 };
 
 const scopeToDb = (scope: DataScope) =>
