@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { Fragment, useEffect, useMemo, useState } from "react"
 import { Edit3, Plus, Save, Trash2, UserRound, X } from "lucide-react"
 import { Field, PageHead, Panel, PrimaryButton, SecondaryButton, inputClass } from "../components/ui"
 import { useSystemNoticeState } from "../lib/systemNotice"
@@ -40,6 +40,7 @@ export default function PeoplePage() {
   const [form, setForm] = useState<EmployeeForm>(blank())
   const [editingId, setEditingId] = useState<string | null>(null)
   const [showForm, setShowForm] = useState(false)
+  const [storeFilter, setStoreFilter] = useState("")
   const [message, setMessage] = useSystemNoticeState()
 
   const load = async () => {
@@ -61,6 +62,15 @@ export default function PeoplePage() {
     return employee.employeeType === "full_time" ? settings?.labor.fullTimeMultiplier ?? 1 : settings?.labor.partTimeMultiplier ?? 1
   }
   const monthlyEstimate = (employee: Employee) => employee.employeeType === "full_time" ? (employee.monthlySalary ?? 0) * resolvedMultiplier(employee) : 0
+  const groupedEmployees = useMemo(() => {
+    const visible = employees.filter((employee) => !storeFilter || employee.primaryStoreId === storeFilter)
+    const storeGroups = stores
+      .filter((store) => store.active && (!storeFilter || store.id === storeFilter))
+      .map((store) => ({ id: store.id, name: store.name, employees: visible.filter((employee) => employee.primaryStoreId === store.id) }))
+      .filter((group) => group.employees.length > 0)
+    const unassigned = visible.filter((employee) => !employee.primaryStoreId || !stores.some((store) => store.id === employee.primaryStoreId))
+    return unassigned.length ? [...storeGroups, { id: "unassigned", name: "尚未綁定門市", employees: unassigned }] : storeGroups
+  }, [employees, stores, storeFilter])
 
   const save = async () => {
     try {
@@ -122,8 +132,9 @@ export default function PeoplePage() {
       <div className="flex flex-col gap-3 border-t border-zinc-800 px-6 py-5 sm:flex-row sm:items-center sm:justify-between"><span className="text-sm text-white">{message}</span><div className="flex gap-2"><SecondaryButton onClick={() => { setShowForm(false); setEditingId(null); setForm(blank(settings)) }}><X size={16} />取消</SecondaryButton><PrimaryButton onClick={save}><Save size={16} />儲存人員</PrimaryButton></div></div>
     </Panel>}
 
-    <Panel className="mt-6" title="人員名單" subtitle={`共 ${employees.length} 人；正職成本依月薪 × 成本倍數，工讀依時薪 × 倍數 × 實際排班工時。`}>
-      <div className="overflow-x-auto">{employees.length === 0 ? <div className="px-6 py-16 text-center text-sm text-zinc-500">尚未建立人員</div> : <table className="w-full min-w-[980px] text-sm"><thead className="bg-[#050505] text-left text-xs text-zinc-500"><tr><th className="px-5 py-4">姓名</th><th className="px-5 py-4">類型 / 職位</th><th className="px-5 py-4">主要門市</th><th className="px-5 py-4 text-right">薪資</th><th className="px-5 py-4 text-right">成本倍數</th><th className="px-5 py-4 text-right">正職月成本估算</th><th className="px-5 py-4">狀態</th><th className="px-5 py-4 text-right">操作</th></tr></thead><tbody>{employees.map((employee) => <tr key={employee.id} className="border-t border-zinc-800 hover:bg-white/[0.02]"><td className="px-5 py-4"><div className="flex items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-md bg-zinc-800 text-zinc-300"><UserRound size={17} /></div><div><div className="font-medium text-white">{employee.name}</div><div className="text-xs text-zinc-600">{employee.email ?? "尚未綁定登入 Email"}</div></div></div></td><td className="px-5 py-4 text-zinc-300">{EMPLOYEE_TYPE_LABELS[employee.employeeType]} · {EMPLOYEE_POSITION_LABELS[employee.position]}</td><td className="px-5 py-4 text-zinc-300">{storeName(employee.primaryStoreId)}</td><td className="px-5 py-4 text-right text-zinc-300">{employee.employeeType === "full_time" ? formatMoney(employee.monthlySalary ?? 0) : `${formatMoney(employee.hourlyRate ?? 0)}/時`}</td><td className="px-5 py-4 text-right text-white">× {resolvedMultiplier(employee).toFixed(2)}</td><td className="px-5 py-4 text-right font-medium text-white">{employee.employeeType === "full_time" ? formatMoney(monthlyEstimate(employee)) : "依排班工時"}</td><td className="px-5 py-4"><span className={employee.status === "active" ? "text-white" : "text-zinc-500"}>{EMPLOYEE_STATUS_LABELS[employee.status]}</span></td><td className="px-5 py-4 text-right">{permissions.update&&<button onClick={() => edit(employee)} className="mr-1 rounded-lg p-2 text-zinc-500 hover:bg-zinc-800 hover:text-white"><Edit3 size={15} /></button>}{permissions.delete&&<button onClick={() => remove(employee)} className="rounded-lg p-2 text-zinc-500 hover:bg-red-500/10 hover:text-red-400"><Trash2 size={15} /></button>}</td></tr>)}</tbody></table>}</div>
+    <Panel className="mt-6" title="人員名單" subtitle={`共 ${employees.length} 人；依主要門市分類，正職成本依月薪 × 成本倍數，工讀依時薪 × 倍數 × 實際工時。`}>
+      <div className="border-b border-zinc-800 p-5"><select className={`${inputClass} max-w-64`} value={storeFilter} onChange={(e) => setStoreFilter(e.target.value)}><option value="">所有門市</option>{stores.filter((store) => store.active).map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}</select></div>
+      <div className="overflow-x-auto">{groupedEmployees.length === 0 ? <div className="px-6 py-16 text-center text-sm text-zinc-500">目前沒有符合門市條件的人員</div> : <table className="w-full min-w-[980px] text-sm"><thead className="bg-[#050505] text-left text-xs text-zinc-500"><tr><th className="px-5 py-4">姓名</th><th className="px-5 py-4">類型 / 職位</th><th className="px-5 py-4">主要門市</th><th className="px-5 py-4 text-right">薪資</th><th className="px-5 py-4 text-right">成本倍數</th><th className="px-5 py-4 text-right">正職月成本估算</th><th className="px-5 py-4">狀態</th><th className="px-5 py-4 text-right">操作</th></tr></thead><tbody>{groupedEmployees.map((group) => <Fragment key={group.id}><tr className="border-t border-zinc-700 bg-white/[0.04]"><td colSpan={8} className="px-5 py-3 font-medium text-white">{group.name}<span className="ml-2 text-xs font-normal text-zinc-500">{group.employees.length} 人</span></td></tr>{group.employees.map((employee) => <tr key={employee.id} className="border-t border-zinc-800 hover:bg-white/[0.02]"><td className="px-5 py-4"><div className="flex items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-md bg-zinc-800 text-zinc-300"><UserRound size={17} /></div><div><div className="font-medium text-white">{employee.name}</div><div className="text-xs text-zinc-600">{employee.email ?? "尚未綁定登入 Email"}</div></div></div></td><td className="px-5 py-4 text-zinc-300">{EMPLOYEE_TYPE_LABELS[employee.employeeType]} · {EMPLOYEE_POSITION_LABELS[employee.position]}</td><td className="px-5 py-4 text-zinc-300">{storeName(employee.primaryStoreId)}</td><td className="px-5 py-4 text-right text-zinc-300">{employee.employeeType === "full_time" ? formatMoney(employee.monthlySalary ?? 0) : `${formatMoney(employee.hourlyRate ?? 0)}/時`}</td><td className="px-5 py-4 text-right text-white">× {resolvedMultiplier(employee).toFixed(2)}</td><td className="px-5 py-4 text-right font-medium text-white">{employee.employeeType === "full_time" ? formatMoney(monthlyEstimate(employee)) : "依實際工時"}</td><td className="px-5 py-4"><span className={employee.status === "active" ? "text-white" : "text-zinc-500"}>{EMPLOYEE_STATUS_LABELS[employee.status]}</span></td><td className="px-5 py-4 text-right">{permissions.update&&<button onClick={() => edit(employee)} className="mr-1 rounded-lg p-2 text-zinc-500 hover:bg-zinc-800 hover:text-white"><Edit3 size={15} /></button>}{permissions.delete&&<button onClick={() => remove(employee)} className="rounded-lg p-2 text-zinc-500 hover:bg-red-500/10 hover:text-red-400"><Trash2 size={15} /></button>}</td></tr>)}</Fragment>)}</tbody></table>}</div>
     </Panel>
   </div>
 }

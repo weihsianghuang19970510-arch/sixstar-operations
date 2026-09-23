@@ -37,6 +37,7 @@ import {
 import { applyMotionSettings } from "../lib/motion";
 import { applyTypographySettings, FONT_PRESETS } from "../lib/typography";
 import { useModulePermissions } from "../context/PermissionContext";
+import ExportDataPanel from "../components/ExportDataPanel";
 import {
   DEFAULT_SETTINGS,
   PRODUCT_CATEGORY_LABELS,
@@ -178,8 +179,16 @@ export default function SettingsPage({
   onBrandLogoChange: (src: string) => void;
 }) {
   const managementPermissions = useModulePermissions("settings");
+  const businessPermissions = useModulePermissions("business");
+  const purchasePermissions = useModulePermissions("purchases");
+  const wastePermissions = useModulePermissions("waste");
+  const fixedCostPermissions = useModulePermissions("fixedCosts");
+  const variableCostPermissions = useModulePermissions("variableCosts");
+  const peoplePermissions = useModulePermissions("people");
+  const schedulePermissions = useModulePermissions("schedule");
+  const hasExportAccess = [businessPermissions, purchasePermissions, wastePermissions, fixedCostPermissions, variableCostPermissions, peoplePermissions, schedulePermissions].some((permission) => permission.view && permission.export);
   const [tab, setTab] = useState(
-    userRole === "super_admin" ? "appearance" : "dashboard",
+    userRole === "super_admin" ? "appearance" : managementPermissions.view ? "dashboard" : "export",
   );
   const [settings, setSettings] = useState<SystemSettings>(DEFAULT_SETTINGS);
   const savedSignatures = useRef({
@@ -542,11 +551,13 @@ export default function SettingsPage({
           { id: "finance", label: "成本" },
           { id: "stores", label: "門市" },
           { id: "products", label: "品項" },
+          { id: "export", label: "資料匯出" },
           { id: "accounts", label: "權限管理" },
         ].filter(
-          (item) =>
-            userRole === "super_admin" ||
-            (["dashboard", "finance"] as string[]).includes(item.id),
+          (item) => item.id === "export"
+            ? hasExportAccess
+            : userRole === "super_admin" ||
+              (managementPermissions.view && (["dashboard", "finance"] as string[]).includes(item.id)),
         )}
       />
 
@@ -2340,6 +2351,8 @@ export default function SettingsPage({
           </Panel>
         </div>
       )}
+
+      {tab === "export" && <ExportDataPanel stores={stores} settings={settings} />}
 
       {message && (
         <div className="status-pulse mt-5 rounded-md border border-zinc-800 bg-black p-3 text-sm text-zinc-300">

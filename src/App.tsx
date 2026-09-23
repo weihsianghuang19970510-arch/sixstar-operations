@@ -33,6 +33,7 @@ const desktopNav=[
   {id:"schedule" as Page,label:"排班",icon:UserCog,module:"schedule" as PermissionModule},
   {id:"settings" as Page,label:"設定",icon:Settings2,module:"settings" as PermissionModule},
 ]
+const exportModules:PermissionModule[]=["business","purchases","waste","fixedCosts","variableCosts","people","schedule"]
 
 export default function App(){
  const[user,setUser]=useState<AppUser|null>(null)
@@ -64,10 +65,12 @@ export default function App(){
  const toggleTheme=()=>setTheme(current=>current==="dark"?"light":"dark")
 
  const allowed=(module:PermissionModule)=>user?can(user,settings,module,"view"):false
+ const canAccessManagement=Boolean(user&&(can(user,settings,"settings","view")||exportModules.some(module=>can(user,settings,module,"view")&&can(user,settings,module,"export"))))
  const navigate=(target:string)=>{
    const next=target as Page
    const item=desktopNav.find(i=>i.id===next)
-   if(item&&user&&!can(user,settings,item.module,"view"))return
+   if(next==="settings"&&!canAccessManagement)return
+   if(item&&next!=="settings"&&user&&!can(user,settings,item.module,"view"))return
    setPage(next)
    if(next==="dashboard")setMobileTab("dashboard")
    else if(["business","purchases","waste","fixed","variable","salesHub"].includes(next))setMobileTab("sales")
@@ -85,8 +88,8 @@ export default function App(){
  const currentLabel=page==="settings"&&mobileTab==="management"?"管理":desktopNav.find(i=>i.id===page)?.label??(page==="salesHub"?"營業":page==="peopleHub"?"人事":"總覽")
  const labelFor=(id:Page,fallback:string)=>{const map:Partial<Record<Page,keyof SystemSettings['labels']>>={dashboard:"dashboard",business:"business",purchases:"purchases",waste:"waste",fixed:"fixedCosts",variable:"variableCosts",people:"people",schedule:"schedule",settings:"settings"};return map[id]?settings.labels[map[id]!]??fallback:fallback}
  const navItems=desktopNav.filter(item=>{
+   if(item.id==="settings")return canAccessManagement
    if(!allowed(item.module))return false
-   if(item.id==="settings"&&!allowed("settings"))return false
    const map:Partial<Record<Page,keyof SystemSettings['modules']>>={business:"business",purchases:"purchases",waste:"waste",fixed:"fixedCosts",variable:"variableCosts",people:"people",schedule:"schedule"}
    const key=map[item.id]
    return !key||settings.modules[key]!==false
@@ -121,7 +124,7 @@ export default function App(){
     {page==="variable"&&allowed("variableCosts")&&<VariableCostsPage/>}
     {page==="people"&&allowed("people")&&<PeoplePage/>}
     {page==="schedule"&&allowed("schedule")&&<SchedulePage/>}
-    {page==="settings"&&allowed("settings")&&<SettingsPage userRole={user.role} brandLogo={brandLogo} onBrandLogoChange={setBrandLogo}/>}
+    {page==="settings"&&canAccessManagement&&<SettingsPage userRole={user.role} brandLogo={brandLogo} onBrandLogoChange={setBrandLogo}/>}
     {page==="salesHub"&&<Hub title="營業" subtitle="每日收入、進貨與成本紀錄" items={salesItems} onNavigate={navigate}/>} 
     {page==="peopleHub"&&<Hub title="人事" subtitle="人員與排班管理" items={peopleItems} onNavigate={navigate}/>} 
    </div>
@@ -130,7 +133,7 @@ export default function App(){
     {id:"dashboard" as MobileTab,label:labelFor("dashboard","營運總覽"),icon:BarChart3,visible:allowed("dashboard")},
     {id:"sales" as MobileTab,label:labelFor("business","營業紀錄"),icon:CircleDollarSign,visible:salesItems.length>0},
     {id:"people" as MobileTab,label:labelFor("people","員工管理"),icon:Users,visible:peopleItems.length>0},
-    {id:"management" as MobileTab,label:labelFor("settings","系統設定"),icon:Settings2,visible:allowed("settings")},
+    {id:"management" as MobileTab,label:labelFor("settings","系統設定"),icon:Settings2,visible:canAccessManagement},
   ].map(item=>{const Icon=item.icon,active=mobileTab===item.id;return <button key={item.id} disabled={!item.visible} onClick={()=>item.visible&&switchMobile(item.id)} className={`relative flex min-h-[64px] flex-col items-center justify-center gap-1 text-[11px] transition ${active?"mobile-nav-active text-white":"text-zinc-600"} ${!item.visible?"opacity-25":""}`}><span className={`absolute top-0 h-px bg-white transition-all ${active?"w-full opacity-100":"w-0 opacity-0"}`}/><Icon size={19}/><span>{item.label}</span></button>})}</nav>
  </div></PermissionProvider>
 }
