@@ -1054,11 +1054,13 @@ export default function SettingsPage({
               <NumberSetting
                 label="全站大小倍率"
                 step={0.05}
+                min={0.8}
+                max={1.6}
                 value={settings.typography.globalScale}
                 onChange={(v) =>
                   updateTypography(
                     "globalScale",
-                    Math.max(0.82, Math.min(1.35, v)),
+                    Math.max(0.8, Math.min(1.6, v)),
                   )
                 }
               />
@@ -1077,61 +1079,85 @@ export default function SettingsPage({
               </Field>
               <NumberSetting
                 label="頁面標題 px"
+                min={20}
+                max={56}
                 value={settings.typography.pageTitlePx}
                 onChange={(v) => updateTypography("pageTitlePx", v)}
               />
               <NumberSetting
                 label="區塊標題 px"
+                min={13}
+                max={32}
                 value={settings.typography.sectionTitlePx}
                 onChange={(v) => updateTypography("sectionTitlePx", v)}
               />
               <NumberSetting
                 label="一般文字 px"
+                min={12}
+                max={24}
                 value={settings.typography.bodyPx}
                 onChange={(v) => updateTypography("bodyPx", v)}
               />
               <NumberSetting
                 label="表格文字 px"
+                min={11}
+                max={22}
                 value={settings.typography.tablePx}
                 onChange={(v) => updateTypography("tablePx", v)}
               />
               <NumberSetting
                 label="表單文字 px"
+                min={12}
+                max={24}
                 value={settings.typography.formPx}
                 onChange={(v) => updateTypography("formPx", v)}
               />
               <NumberSetting
                 label="按鈕文字 px"
+                min={12}
+                max={22}
                 value={settings.typography.buttonPx}
                 onChange={(v) => updateTypography("buttonPx", v)}
               />
               <NumberSetting
                 label="KPI 金額 px"
+                min={22}
+                max={68}
                 value={settings.typography.kpiPx}
                 onChange={(v) => updateTypography("kpiPx", v)}
               />
               <NumberSetting
                 label="綠光營業趨勢 KPI px"
+                min={28}
+                max={88}
                 value={settings.typography.trendKpiPx}
                 onChange={(v) => updateTypography("trendKpiPx", v)}
               />
               <NumberSetting
                 label="圖表標籤 px"
+                min={9}
+                max={20}
                 value={settings.typography.chartPx}
                 onChange={(v) => updateTypography("chartPx", v)}
               />
               <NumberSetting
                 label="導覽文字 px"
+                min={11}
+                max={20}
                 value={settings.typography.navPx}
                 onChange={(v) => updateTypography("navPx", v)}
               />
               <NumberSetting
                 label="登入標題 px"
+                min={20}
+                max={56}
                 value={settings.typography.loginTitlePx}
                 onChange={(v) => updateTypography("loginTitlePx", v)}
               />
               <NumberSetting
                 label="輔助文字 px"
+                min={9}
+                max={18}
                 value={settings.typography.captionPx}
                 onChange={(v) => updateTypography("captionPx", v)}
               />
@@ -2388,11 +2414,15 @@ function NumberSetting({
   value,
   onChange,
   step = 1,
+  min,
+  max,
 }: {
   label: string;
   value: number;
   onChange: (value: number) => void;
   step?: number;
+  min?: number;
+  max?: number;
 }) {
   return (
     <Field label={label}>
@@ -2400,6 +2430,8 @@ function NumberSetting({
         className={inputClass}
         type="number"
         step={step}
+        min={min}
+        max={max}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
       />

@@ -313,6 +313,7 @@ html, body, * { scrollbar-width: none; }
   --font-body: 14px;
   --font-table: 13px;
   --font-form: 14px;
+  --font-form-mobile: 16px;
   --font-button: 14px;
   --font-kpi: 30px;
   --font-chart: 11px;
@@ -457,10 +458,6 @@ table { font-size: var(--font-table) !important; }
 .product-mobile-label { display: none; }
 
 @media (max-width: 767px) {
-  :root {
-    --font-page-title: clamp(24px, 7vw, 30px);
-    --font-kpi: clamp(24px, 8vw, 30px);
-  }
   .premium-panel > [class*="p-6"] { padding: 1rem; }
   .premium-panel > [class*="p-5"] { padding: .875rem; }
   .page-head-actions { width: 100%; }
@@ -788,7 +785,7 @@ html[data-theme="light"] ::selection { background: rgba(0,0,0,.16); color: #000;
     flex-direction: column;
     align-items: center;
   }
-  input, select, textarea { font-size: 16px !important; }
+  input, select, textarea { font-size: var(--font-form-mobile) !important; }
   input[type="date"],
   input[type="month"],
   input[type="time"] {
@@ -831,6 +828,135 @@ html[data-theme="light"] ::selection { background: rgba(0,0,0,.16); color: #000;
 @media (max-width: 389px) {
   .app-tabs button { padding-left: .7rem; padding-right: .7rem; }
   nav[data-mobile-nav="true"] button { min-height: 60px; }
+}
+
+/* Multi-device RWD: 320px phones through tablets and wide desktop screens. */
+html,
+body,
+#root,
+.app-shell,
+.app-shell > main,
+.page-transition,
+.page-head,
+.premium-panel {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+img,
+svg,
+video,
+canvas { max-width: 100%; }
+
+.page-head > *,
+.premium-panel > *,
+.grid > *,
+.flex > * { min-width: 0; }
+
+.app-page-title,
+.app-section-title,
+.page-head p,
+.premium-panel p,
+button,
+label,
+td,
+th {
+  overflow-wrap: anywhere;
+}
+
+button,
+.app-primary-button,
+.app-secondary-button,
+.app-danger-button {
+  max-width: 100%;
+  white-space: normal;
+  line-height: 1.35;
+}
+
+input,
+select,
+textarea {
+  max-width: 100%;
+}
+
+.premium-panel > header,
+.premium-panel > [class*="border-b"] { max-width: 100%; }
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .app-shell {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .app-shell > main {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+  }
+  nav[data-mobile-nav="true"] {
+    isolation: isolate;
+    background: #000;
+    box-shadow: 0 -12px 28px rgba(0,0,0,.4);
+  }
+  nav[data-mobile-nav="true"] > button { min-height: 64px; }
+  .page-head-actions { max-width: 100%; }
+}
+
+@media (max-width: 479px) {
+  .page-transition { padding-inline: .75rem; }
+  .page-head { gap: .875rem; }
+  .page-head-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .page-head-actions > button,
+  .page-head-actions > a { width: 100%; }
+  .premium-panel > [class*="px-5"],
+  .premium-panel > [class*="px-6"] {
+    padding-left: .875rem;
+    padding-right: .875rem;
+  }
+  .premium-panel > [class*="p-6"] { padding: .875rem; }
+  .app-tabs { margin-top: 1.1rem; }
+  .app-tabs button {
+    min-width: 72px;
+    padding-inline: .75rem;
+  }
+  nav[data-mobile-nav="true"] > button {
+    min-width: 0;
+    padding-inline: .2rem;
+  }
+  nav[data-mobile-nav="true"] > button > span:last-child {
+    display: block;
+    width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 359px) {
+  .page-transition { padding-inline: .625rem; }
+  .premium-panel { border-radius: .375rem; }
+  .app-tabs {
+    margin-left: -.625rem;
+    margin-right: -.625rem;
+    width: calc(100% + 1.25rem);
+    padding-inline: .5rem;
+  }
+  .brand-mark-mobile { width: 32px; height: 32px; }
+  nav[data-mobile-nav="true"] > button { gap: .15rem; }
+}
+
+@media (min-width: 1536px) {
+  .page-transition { padding-inline: 2.5rem; }
 }
 
 /* Create/save actions share the positive-action color rule. */
