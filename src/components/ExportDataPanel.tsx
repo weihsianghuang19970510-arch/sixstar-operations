@@ -1,14 +1,16 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Download, Loader2 } from "lucide-react"
 import { useModulePermissions } from "../context/PermissionContext"
 import { getBusinessRecords } from "../data/businessRecords"
+import { getLaborCostRows } from "../data/attendance"
 import { getEmployees } from "../data/employees"
 import { getFixedCosts, totalFixedCost } from "../data/fixedCosts"
 import { getPurchases } from "../data/purchases"
 import { getSchedules, scheduleHours } from "../data/schedules"
 import { getVariableCosts } from "../data/variableCosts"
 import { getWasteRecords } from "../data/waste"
-import { Field, Panel, PrimaryButton, inputClass } from "./ui"
+import { downloadManagementWorkbook, type WorkbookSheet } from "../lib/managementWorkbook"
+import { Field, Panel, PrimaryButton, SecondaryButton, inputClass } from "./ui"
 import {
   EMPLOYEE_POSITION_LABELS,
   EMPLOYEE_STATUS_LABELS,
@@ -21,9 +23,6 @@ import {
 } from "../types/domain"
 
 type ExportId = "business" | "purchases" | "waste" | "fixedCosts" | "variableCosts" | "people" | "schedule"
-type CellValue = string | number
-type Sheet = { name: string; headers: string[]; rows: CellValue[][] }
-
 const exportLabels: Record<ExportId, string> = {
   business: "營業紀錄",
   purchases: "進貨紀錄",
@@ -32,31 +31,6 @@ const exportLabels: Record<ExportId, string> = {
   variableCosts: "變動成本",
   people: "人員名單",
   schedule: "排班紀錄",
-}
-
-function escapeXml(value: CellValue): string {
-  return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;")
-}
-
-function workbookXml(sheets: Sheet[]): string {
-  const style = `<Styles><Style ss:ID="Header"><Font ss:Bold="1"/><Interior ss:Color="#D9EAD3" ss:Pattern="Solid"/></Style></Styles>`
-  const body = sheets.map((sheet) => {
-    const row = (cells: CellValue[], header = false) => `<Row>${cells.map((cell) => `<Cell${header ? ' ss:StyleID="Header"' : ""}><Data ss:Type="${typeof cell === "number" ? "Number" : "String"}">${escapeXml(cell)}</Data></Cell>`).join("")}</Row>`
-    return `<Worksheet ss:Name="${escapeXml(sheet.name.slice(0, 31))}"><Table>${row(sheet.headers, true)}${sheet.rows.map((cells) => row(cells)).join("")}</Table><WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel"><FreezePanes/><FrozenNoSplit/><SplitHorizontal>1</SplitHorizontal><TopRowBottomPane>1</TopRowBottomPane></WorksheetOptions></Worksheet>`
-  }).join("")
-  return `<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">${style}${body}</Workbook>`
-}
-
-function downloadWorkbook(sheets: Sheet[]): void {
-  const blob = new Blob(["\ufeff", workbookXml(sheets)], { type: "application/vnd.ms-excel;charset=utf-8" })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement("a")
-  link.href = url
-  link.download = `六星營運資料_${todayLocalISO()}.xls`
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  URL.revokeObjectURL(url)
 }
 
 export default function ExportDataPanel({ stores, settings }: { stores: Store[]; settings: SystemSettings }) {
@@ -75,6 +49,7 @@ export default function ExportDataPanel({ stores, settings }: { stores: Store[];
   const [storeId, setStoreId] = useState("")
   const [exporting, setExporting] = useState(false)
   const [message, setMessage] = useState("")
+  useEffect(() => { setSelected((current) => current.length ? current.filter((id) => allowed.includes(id)) : allowed) }, [allowed])
   const storeName = (id?: string) => stores.find((store) => store.id === id)?.name ?? (id || "尚未綁定")
   const inStore = (id?: string) => !storeId || id === storeId
 
@@ -84,7 +59,7 @@ export default function ExportDataPanel({ stores, settings }: { stores: Store[];
     if (!start || !end || start > end) { setMessage("請選擇正確的日期區間"); return }
     setExporting(true); setMessage("")
     try {
-      const sheets: Sheet[] = []
+      const sheets: WorkbookSheet[] = []
       for (const id of permitted) {
         if (id === "business") {
           const rows = (await getBusinessRecords({ start, end })).filter((r) => inStore(r.storeId))
@@ -114,10 +89,18 @@ export default function ExportDataPanel({ stores, settings }: { stores: Store[];
           const employees = await getEmployees(); const employeeName = (employeeId: string) => employees.find((e) => e.id === employeeId)?.name ?? employeeId
           const rows = (await getSchedules()).filter((r) => r.scheduleDate >= start && r.scheduleDate <= end && inStore(r.storeId))
           sheets.push({ name: exportLabels[id], headers: ["日期","門市","員工","班別","開始","結束","工時","休假","假別","備註"], rows: rows.map((r) => [r.scheduleDate,storeName(r.storeId),employeeName(r.employeeId),r.shiftName,r.startTime,r.endTime,scheduleHours(r),r.isLeave ? "是" : "否",r.leaveType ?? "",r.note]) })
+          const laborRows = await getLaborCostRows(start, end, storeId ? [storeId] : [])
+          sheets.push({ name: "人事成本", headers: ["日期","門市","員工","人事成本"], rows: laborRows.map((r) => [r.costDate,storeName(r.storeId),employeeName(r.employeeId),r.laborCost]) })
         }
       }
-      downloadWorkbook(sheets)
-      setMessage(`已匯出 ${sheets.length} 個項目`)
+      await downloadManagementWorkbook(sheets, {
+        start,
+        end,
+        storeLabel: storeId ? storeName(storeId) : "所有可查看門市",
+        foodCostCategoryLabels: settings.purchaseCategoryDefinitions.filter((category) => settings.foodCostCategories.includes(category.id)).map((category) => category.name),
+        wasteRatioBasis: settings.wasteRatioBasis,
+      })
+      setMessage(`已匯出管理摘要、6 組圖表與 ${sheets.length} 個明細項目`)
     } catch (error) {
       setMessage(error instanceof Error ? `匯出失敗：${error.message}` : "匯出失敗")
     } finally { setExporting(false) }
@@ -129,6 +112,7 @@ export default function ExportDataPanel({ stores, settings }: { stores: Store[];
       <Field label="結束日期"><input className={inputClass} type="date" value={end} onChange={(e) => setEnd(e.target.value)} /></Field>
       <Field label="門市"><select className={inputClass} value={storeId} onChange={(e) => setStoreId(e.target.value)}><option value="">所有可查看門市</option>{stores.filter((store) => store.active).map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}</select></Field>
       <Field label="匯出項目" wide>
+        {allowed.length > 0 && <div className="mb-3 flex flex-wrap gap-2"><SecondaryButton onClick={() => setSelected(allowed)}>全部選取</SecondaryButton><SecondaryButton onClick={() => setSelected([])}>全部取消</SecondaryButton></div>}
         {allowed.length ? <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{allowed.map((id) => <label key={id} className="flex items-center gap-3 rounded-md border border-zinc-800 bg-[#050505] px-4 py-3 text-sm text-zinc-300"><input type="checkbox" checked={selected.includes(id)} onChange={(e) => setSelected(e.target.checked ? [...selected, id] : selected.filter((item) => item !== id))} />{exportLabels[id]}</label>)}</div> : <div className="rounded-md border border-zinc-800 p-5 text-sm text-zinc-500">目前沒有任何可匯出的項目，請由超級管理員開啟對應功能的查看與匯出權限。</div>}
       </Field>
     </div>
