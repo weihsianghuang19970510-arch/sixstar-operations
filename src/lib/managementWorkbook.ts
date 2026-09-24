@@ -194,18 +194,12 @@ function horizontalBarChart(title: string, data: ChartDatum[], limit = 7) {
 }
 
 function dailyRevenueData(sheet: WorkbookSheet | undefined) {
-  if (!sheet) return []
-  const dateIndex = columnIndex(sheet, "日期")
-  const valueIndex = columnIndex(sheet, "收入合計")
-  return sheet.rows
-    .map((row) => ({ label: String(row[dateIndex] ?? ""), value: numberAt(row, valueIndex) }))
-    .filter((item) => item.label)
-    .sort((a, b) => a.label.localeCompare(b.label))
+  return groupSum(sheet, "日期", "收入合計").sort((a, b) => a.label.localeCompare(b.label))
 }
 
 function addChart(workbook: ExcelJS.Workbook, sheet: ExcelJS.Worksheet, base64: string, col: number, row: number) {
   const id = workbook.addImage({ base64, extension: "png" })
-  sheet.addImage(id, { tl: { col, row }, ext: { width: 585, height: 258 }, editAs: "oneCell" })
+  sheet.addImage(id, `${String.fromCharCode(65 + col)}${row + 1}:${String.fromCharCode(70 + col)}${row + 16}`)
 }
 
 function detailColumnWidth(header: string) {
@@ -228,7 +222,7 @@ function addDetailSheet(workbook: ExcelJS.Workbook, source: WorkbookSheet, index
     ref: "A4",
     headerRow: true,
     totalsRow: false,
-    style: { theme: "TableStyleMedium2", showRowStripes: true },
+    style: { theme: "TableStyleMedium3", showRowStripes: true },
     columns: source.headers.map((name) => ({ name })),
     rows: safeRows,
   })
@@ -253,12 +247,12 @@ function card(sheet: ExcelJS.Worksheet, startCol: number, startRow: number, labe
   const labelCell = sheet.getCell(startRow, startCol)
   labelCell.value = label
   labelCell.font = { name: "Arial", size: 9, bold: true, color: { argb: "FFFFFFFF" } }
-  labelCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF172033" } }
+  labelCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF8F2025" } }
   labelCell.alignment = { horizontal: "center", vertical: "middle" }
   const valueCell = sheet.getCell(startRow + 1, startCol)
   valueCell.value = value
   valueCell.font = { name: "Arial", size: 15, bold: true, color: { argb: "FF172033" } }
-  valueCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } }
+  valueCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF7E9" } }
   valueCell.alignment = { horizontal: "center", vertical: "middle" }
   if (format && typeof value === "number") valueCell.numFmt = format
   for (let row = startRow; row <= startRow + 2; row++) for (let col = startCol; col <= endCol; col++) {
@@ -269,10 +263,19 @@ function card(sheet: ExcelJS.Worksheet, startCol: number, startRow: number, labe
 function addSummarySheet(workbook: ExcelJS.Workbook, sheets: WorkbookSheet[], options: ExportOptions) {
   const sheet = workbook.addWorksheet("管理摘要", { views: [{ state: "frozen", ySplit: 3, showGridLines: false }] })
   for (let col = 1; col <= 12; col++) sheet.getColumn(col).width = 14
-  sheet.getCell("A1").value = "六星營運資料摘要"
-  sheet.getCell("A1").font = { name: "Arial", size: 18, bold: true, color: { argb: "FF0F172A" } }
+  sheet.properties.defaultRowHeight = 20
+  sheet.mergeCells("A1:L1")
+  sheet.mergeCells("A2:L2")
+  sheet.getRow(1).height = 42
+  sheet.getRow(2).height = 28
+  sheet.getCell("A1").value = "六星便當｜營運管理報告 C"
+  sheet.getCell("A1").font = { name: "Arial", size: 23, bold: true, color: { argb: "FFFFFFFF" } }
+  sheet.getCell("A1").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF8F2025" } }
+  sheet.getCell("A1").alignment = { vertical: "middle", indent: 1 }
   sheet.getCell("A2").value = `${options.start} 至 ${options.end}｜${options.storeLabel}｜金額單位：新台幣`
-  sheet.getCell("A2").font = { name: "Arial", size: 9, italic: true, color: { argb: "FF64748B" } }
+  sheet.getCell("A2").font = { name: "Arial", size: 11, color: { argb: "FF725840" } }
+  sheet.getCell("A2").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF4E9D7" } }
+  sheet.getCell("A2").alignment = { vertical: "middle", indent: 1 }
 
   const business = byName(sheets, "營業紀錄")
   const purchases = byName(sheets, "進貨紀錄")
@@ -336,8 +339,10 @@ function addSummarySheet(workbook: ExcelJS.Workbook, sheets: WorkbookSheet[], op
   sheet.getCell("A76").value = labor
     ? "說明：圖表為匯出當下的資料快照；固定成本依所選日期占當月天數分攤，人事成本採實際成本資料。"
     : "說明：圖表為匯出當下的資料快照；固定成本依所選日期占當月天數分攤。未匯出人事成本，因此營運餘額不等於淨利。"
-  sheet.getCell("A76").font = { name: "Arial", size: 9, italic: true, color: { argb: "FF64748B" } }
-  sheet.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 }
+  sheet.mergeCells("A76:L78")
+  sheet.getCell("A76").font = { name: "Arial", size: 10, color: { argb: "FF64748B" } }
+  sheet.getCell("A76").alignment = { wrapText: true, vertical: "middle" }
+  sheet.pageSetup = { printArea: "A1:L78", orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 }
 }
 
 export async function downloadManagementWorkbook(sheets: WorkbookSheet[], options: ExportOptions) {
@@ -352,9 +357,9 @@ export async function downloadManagementWorkbook(sheets: WorkbookSheet[], option
   const url = URL.createObjectURL(blob)
   const link = document.createElement("a")
   link.href = url
-  link.download = `六星營運管理報表_${options.start}_${options.end}.xlsx`
+  link.download = `六星營運報表_版本C_${options.start}_${options.end}.xlsx`
   document.body.appendChild(link)
   link.click()
   link.remove()
-  URL.revokeObjectURL(url)
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }

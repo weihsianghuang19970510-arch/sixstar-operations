@@ -451,7 +451,7 @@ table { font-size: var(--font-table) !important; }
   min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
-  touch-action: pan-x;
+  touch-action: auto;
 }
 .premium-panel { min-width: 0; }
 .mobile-field-label,
@@ -835,13 +835,23 @@ html,
 body,
 #root,
 .app-shell,
-.app-shell > main,
-.page-transition,
 .page-head,
 .premium-panel {
   width: 100%;
   max-width: 100%;
   min-width: 0;
+}
+
+/* The desktop sidebar occupies 232px; auto width subtracts that margin. */
+.app-shell > main { width: auto; min-width: 0; max-width: 100%; }
+.page-transition { width: 100%; min-width: 0; max-width: 1500px; }
+.app-shell > aside { overflow-y: auto; }
+.app-tabs { scrollbar-width: thin; }
+.responsive-data-scroll, .overflow-x-auto { scrollbar-width: thin; }
+
+@media (max-width: 767px) {
+  .app-tabs { width: 100%; max-width: 100%; margin-inline: 0; padding-inline: 0; }
+  .overflow-x-auto { margin-inline: 0; }
 }
 
 img,
@@ -957,6 +967,28 @@ textarea {
 
 @media (min-width: 1536px) {
   .page-transition { padding-inline: 2.5rem; }
+}
+
+/* Editors adapt to their panel width, including enlarged user typography. */
+.premium-panel { container-type: inline-size; }
+.products-editor-content { min-width: 0 !important; }
+.products-editor-content > .grid,
+.products-editor-content .product-editor-row {
+  grid-template-columns: minmax(64px,.7fr) minmax(120px,1.5fr) minmax(74px,.8fr) minmax(110px,1.2fr) repeat(3,minmax(66px,.7fr)) minmax(70px,.8fr) minmax(80px,.9fr) 44px 44px;
+}
+.product-editor-row input, .product-editor-row select { padding-inline: .5rem; }
+@container (max-width: 1100px) {
+  .products-editor-content > :first-child { display: none; }
+  .products-editor-content .product-editor-row { grid-template-columns: minmax(90px,.6fr) minmax(0,1.4fr) !important; padding: 1rem; gap: .5rem 1rem; align-items: center; }
+  .product-mobile-label { display: block; font-size: .8rem; color: #a1a1aa; }
+  .product-editor-row > label { grid-column: 1 / -1; min-height: 44px; }
+  .product-editor-row > label .product-mobile-label { display: inline; }
+}
+@container (max-width: 650px) {
+  .settings-editor-head { display: none; }
+  .settings-unit-row { grid-template-columns: minmax(0,1fr) minmax(0,1fr) !important; }
+  .settings-unit-row > :first-child { grid-column: 1 / -1; }
+  .mobile-field-label { display: inline; }
 }
 
 /* Create/save actions share the positive-action color rule. */
