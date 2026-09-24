@@ -106,7 +106,7 @@ export default function ExportDataPanel({ stores, settings }: { stores: Store[];
     } finally { setExporting(false) }
   }
 
-  return <Panel className="mt-5" title="資料匯出 · 版本 C" subtitle="Excel .xlsx 管理報表：16 項指標、6 組圖表與資料明細。僅匯出已選取且有權限的資料。">
+  return <Panel className="mt-5" title="資料匯出" subtitle="Excel .xlsx 管理報表：16 項指標、6 組圖表與資料明細。僅匯出已選取且有權限的資料。">
     <div className="grid gap-5 p-6 md:grid-cols-3">
       <Field label="開始日期"><input className={inputClass} type="date" value={start} onChange={(e) => setStart(e.target.value)} /></Field>
       <Field label="結束日期"><input className={inputClass} type="date" value={end} onChange={(e) => setEnd(e.target.value)} /></Field>

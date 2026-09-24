@@ -268,7 +268,7 @@ function addSummarySheet(workbook: ExcelJS.Workbook, sheets: WorkbookSheet[], op
   sheet.mergeCells("A2:L2")
   sheet.getRow(1).height = 42
   sheet.getRow(2).height = 28
-  sheet.getCell("A1").value = "六星便當｜營運管理報告 C"
+  sheet.getCell("A1").value = "六星便當｜營運管理報告"
   sheet.getCell("A1").font = { name: "Arial", size: 23, bold: true, color: { argb: "FFFFFFFF" } }
   sheet.getCell("A1").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF8F2025" } }
   sheet.getCell("A1").alignment = { vertical: "middle", indent: 1 }
@@ -357,7 +357,7 @@ export async function downloadManagementWorkbook(sheets: WorkbookSheet[], option
   const url = URL.createObjectURL(blob)
   const link = document.createElement("a")
   link.href = url
-  link.download = `六星營運報表_版本C_${options.start}_${options.end}.xlsx`
+  link.download = `六星營運報表_${options.start}_${options.end}.xlsx`
   document.body.appendChild(link)
   link.click()
   link.remove()
