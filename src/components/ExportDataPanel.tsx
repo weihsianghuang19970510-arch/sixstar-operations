@@ -111,10 +111,10 @@ export default function ExportDataPanel({ stores, settings }: { stores: Store[];
       <Field label="開始日期"><input className={inputClass} type="date" value={start} onChange={(e) => setStart(e.target.value)} /></Field>
       <Field label="結束日期"><input className={inputClass} type="date" value={end} onChange={(e) => setEnd(e.target.value)} /></Field>
       <Field label="門市"><select className={inputClass} value={storeId} onChange={(e) => setStoreId(e.target.value)}><option value="">所有可查看門市</option>{stores.filter((store) => store.active).map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}</select></Field>
-      <Field label="匯出項目" wide>
+      <fieldset className="min-w-0 md:col-span-3"><legend className="mb-2 text-xs font-medium text-zinc-400">匯出項目</legend>
         {allowed.length > 0 && <div className="mb-3 flex flex-wrap gap-2"><SecondaryButton onClick={() => setSelected(allowed)}>全部選取</SecondaryButton><SecondaryButton onClick={() => setSelected([])}>全部取消</SecondaryButton></div>}
         {allowed.length ? <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{allowed.map((id) => <label key={id} className="flex items-center gap-3 rounded-md border border-zinc-800 bg-[#050505] px-4 py-3 text-sm text-zinc-300"><input type="checkbox" checked={selected.includes(id)} onChange={(e) => setSelected(e.target.checked ? [...selected, id] : selected.filter((item) => item !== id))} />{exportLabels[id]}</label>)}</div> : <div className="rounded-md border border-zinc-800 p-5 text-sm text-zinc-500">目前沒有任何可匯出的項目，請由超級管理員開啟對應功能的查看與匯出權限。</div>}
-      </Field>
+      </fieldset>
     </div>
     <div className="flex flex-col gap-3 border-t border-zinc-800 px-6 py-5 sm:flex-row sm:items-center sm:justify-between"><span className="text-sm text-zinc-300">{message}</span><PrimaryButton disabled={exporting || allowed.length === 0} onClick={() => void runExport()}>{exporting ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}{exporting ? "匯出中…" : "匯出 Excel"}</PrimaryButton></div>
   </Panel>
