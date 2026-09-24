@@ -27,7 +27,7 @@ export function Field({ label, wide = false, children, hint }: { label: string; 
 }
 
 export function Tabs({ items, active, onChange }: { items: Array<{ id: string; label: string }>; active: string; onChange: (id: string) => void }) {
-  return <div className="app-tabs mt-7 grid h-[54px] w-full max-w-full items-center overflow-x-auto border-b border-zinc-800 bg-transparent p-1" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(max-content, 1fr))` }}>{items.map((item) => <button type="button" key={item.id} onClick={() => onChange(item.id)} className={`app-button-text relative h-11 min-w-[76px] whitespace-nowrap border border-transparent bg-transparent px-4 text-sm leading-none transition ${active === item.id ? "app-tab-active filter-active text-white" : "text-zinc-500 hover:text-white"}`}>{item.label}</button>)}</div>
+  return <div className="app-tabs mt-7 flex min-h-[54px] w-full max-w-full flex-wrap items-center gap-y-1 border-b border-zinc-800 bg-transparent p-1">{items.map((item) => <button type="button" key={item.id} onClick={() => onChange(item.id)} className={`app-button-text relative min-h-11 min-w-[76px] flex-1 whitespace-nowrap border border-transparent bg-transparent px-4 py-2 text-sm leading-none transition ${active === item.id ? "app-tab-active filter-active text-white" : "text-zinc-500 hover:text-white"}`}>{item.label}</button>)}</div>
 }
 
 export function EmptyState({ text }: { text: string }) {
