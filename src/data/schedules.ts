@@ -1,4 +1,4 @@
-import { type ScheduleRecord, createId, hoursBetween, nowISO } from "../types/domain"
+import { type ScheduleRecord, createId, hoursBetween, nowISO, todayLocalISO } from "../types/domain"
 import { supabase, supabaseConfigured } from "../lib/supabase"
 import { readJSON, subscribeStorage, writeJSON } from "./storage"
 
@@ -6,6 +6,33 @@ const KEY="sixstar_operations_schedules_v2"
 const EVENT="sixstar-schedules-updated"
 
 export interface ScheduleForm{scheduleDate:string;storeId:string;employeeId:string;shiftName:string;startTime:string;endTime:string;isLeave:boolean;leaveType:string;note:string}
+
+export interface SchedulePerson { id: string; name: string; position: string; primaryStoreId: string; supportStoreIds: string[]; profileId: string | null }
+export interface ShiftOption { id: string; name: string; startTime: string; endTime: string }
+const leaveCodes: Record<string, string> = { "休": "other", "事": "personal", "特": "annual", "病": "sick", "喪": "funeral", "公": "official" }
+const leaveLabels = Object.fromEntries(Object.entries(leaveCodes).map(([label, code]) => [code, label]))
+
+// Scheduling does not need salary records or employee cost rules.
+export async function getSchedulePeople(): Promise<SchedulePerson[]> {
+  if (!supabaseConfigured || !supabase) {
+    const { getEmployees } = await import("./employees")
+    return (await getEmployees()).filter(person => person.status === "active").map(person => ({ ...person, primaryStoreId: person.primaryStoreId ?? "", profileId: null }))
+  }
+  const [people, assignments] = await Promise.all([
+    supabase.from("employees").select("id,full_name,primary_store_id,profile_id,positions(code)").eq("is_active", true).is("deleted_at", null).order("full_name"),
+    supabase.from("employee_store_assignments").select("employee_id,store_id,start_date,end_date").eq("is_active", true),
+  ])
+  if (people.error) throw people.error
+  if (assignments.error) throw assignments.error
+  return (people.data ?? []).map(person => ({ id: String(person.id), name: String(person.full_name), position: joinedName((Array.isArray(person.positions) ? person.positions : [person.positions]).map(position => ({ name: position?.code }))), primaryStoreId: String(person.primary_store_id ?? ""), profileId: person.profile_id ? String(person.profile_id) : null, supportStoreIds: (assignments.data ?? []).filter(row => row.employee_id === person.id && (!row.start_date || row.start_date <= todayLocalISO()) && (!row.end_date || row.end_date >= todayLocalISO())).map(row => String(row.store_id)) }))
+}
+
+export async function getScheduleShifts(): Promise<ShiftOption[]> {
+  if (!supabaseConfigured || !supabase) return [{ id: "morning", name: "早班", startTime: "08:00", endTime: "17:00" }, { id: "evening", name: "晚班", startTime: "13:00", endTime: "22:00" }]
+  const { data, error } = await supabase.from("shifts").select("id,name,default_start_time,default_end_time").eq("is_active", true).is("deleted_at", null).order("sort_order")
+  if (error) throw error
+  return (data ?? []).map(row => ({ id: String(row.id), name: String(row.name), startTime: String(row.default_start_time ?? "08:00").slice(0, 5), endTime: String(row.default_end_time ?? "17:00").slice(0, 5) }))
+}
 
 function joinedName(value:unknown):string{
   if(Array.isArray(value))return String((value[0] as Record<string,unknown>|undefined)?.name??"")
@@ -22,7 +49,7 @@ const fromRow=(row:Record<string,unknown>):ScheduleRecord=>({
   startTime:row.actual_start_time?String(row.actual_start_time).slice(0,5):"",
   endTime:row.actual_end_time?String(row.actual_end_time).slice(0,5):"",
   isLeave:Boolean(row.leave_type),
-  leaveType:row.leave_type?String(row.leave_type):undefined,
+  leaveType:row.leave_type?(leaveLabels[String(row.leave_type)] ?? String(row.leave_type)):undefined,
   note:String(row.note??""),
   createdAt:String(row.created_at),
   updatedAt:String(row.updated_at),
@@ -49,6 +76,7 @@ async function resolveShiftId(name:string):Promise<string|null>{
 export async function saveSchedule(form:ScheduleForm,editingId?:string):Promise<ScheduleRecord>{
   if(!form.scheduleDate||!form.storeId||!form.employeeId)throw new Error("請選擇日期、門市與員工")
   if(!form.isLeave&&(!form.startTime||!form.endTime))throw new Error("請填寫開始與結束時間")
+  if(!form.isLeave&&form.startTime===form.endTime)throw new Error("開始與結束時間不能相同")
 
   if(supabaseConfigured&&supabase){
     const{data:duplicate,error:checkError}=await supabase.from("schedules").select("id").eq("work_date",form.scheduleDate).eq("employee_id",form.employeeId).is("deleted_at",null).maybeSingle()
@@ -65,7 +93,7 @@ export async function saveSchedule(form:ScheduleForm,editingId?:string):Promise<
       actual_end_time:form.isLeave?null:form.endTime,
       crosses_midnight:crossesMidnight,
       break_minutes:0,
-      leave_type:form.isLeave?(form.leaveType.trim()||"事"):null,
+      leave_type:form.isLeave?(leaveCodes[form.leaveType.trim()] ?? (Object.values(leaveCodes).includes(form.leaveType) ? form.leaveType : "other")):null,
       note:form.note.trim()||null,
     }
     const result=editingId

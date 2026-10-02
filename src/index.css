@@ -997,6 +997,11 @@ textarea {
 }
 
 /* Create/save actions share the positive-action color rule. */
+.schedule-week-controls { display: grid; grid-template-columns: 44px minmax(0,1fr) 44px; align-items: center; gap: .5rem; }
+.schedule-week-days { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: .3rem; }
+.schedule-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.schedule-page .schedule-actions > button { width: auto; flex: 1 1 auto; }
+.schedule-week-days > button { min-width: 0; }
 .app-primary-button,
 html[data-theme="light"] .app-primary-button {
   border-color: rgba(34,197,94,.72) !important;
