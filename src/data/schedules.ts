@@ -31,7 +31,7 @@ export async function getScheduleShifts(): Promise<ShiftOption[]> {
   if (!supabaseConfigured || !supabase) return [{ id: "morning", name: "早班", startTime: "08:00", endTime: "17:00" }, { id: "evening", name: "晚班", startTime: "13:00", endTime: "22:00" }]
   const { data, error } = await supabase.from("shifts").select("id,name,default_start_time,default_end_time").eq("is_active", true).is("deleted_at", null).order("sort_order")
   if (error) throw error
-  return (data ?? []).map(row => ({ id: String(row.id), name: String(row.name), startTime: String(row.default_start_time ?? "08:00").slice(0, 5), endTime: String(row.default_end_time ?? "17:00").slice(0, 5) }))
+  return (data ?? []).map(row => ({ id: String(row.id), name: String(row.name), startTime: String(row.default_start_time ?? "").slice(0, 5), endTime: String(row.default_end_time ?? "").slice(0, 5) }))
 }
 
 function joinedName(value:unknown):string{

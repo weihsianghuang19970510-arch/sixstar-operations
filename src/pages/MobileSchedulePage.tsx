@@ -17,6 +17,7 @@ export default function MobileSchedulePage() {
   const [user, setUser] = useState<AppUser | null>(null), [storeId, setStoreId] = useState(""), [date, setDate] = useState(todayLocalISO())
   const [form, setForm] = useState<ScheduleForm | null>(null), [editingId, setEditingId] = useState<string>(), [copyRows, setCopyRows] = useState<ScheduleRecord[] | null>(null), [skipped, setSkipped] = useState(0)
   const [busy, setBusy] = useState(false), [loading, setLoading] = useState(true), [message, setMessage] = useState("")
+  useEffect(() => { if (form || copyRows) document.getElementById("schedule-editor")?.scrollIntoView({ behavior: "smooth", block: "start" }) }, [form !== null, copyRows !== null])
   useEffect(() => {
     void Promise.all([getStores(), getSchedulePeople(), getScheduleShifts(), getSchedules(), getCurrentUser()]).then(([s, p, sh, r, u]) => { setStores(s); setStoreId(s[0]?.id ?? ""); setPeople(p); setShifts(sh); setRecords(r); setUser(u) }).catch(error => setMessage(errorMessage(error, "班表載入失敗"))).finally(() => setLoading(false))
   }, [])
@@ -57,7 +58,7 @@ export default function MobileSchedulePage() {
     for (const row of copyRows) { try { saved.push(await saveSchedule({ ...row, leaveType: row.leaveType ?? "休" })) } catch (error) { failed.push(row); errors.push(`${row.scheduleDate} ${personName(row.employeeId)}：${errorMessage(error, "儲存失敗")}`) } }
     setRecords(current => [...current, ...saved]); setCopyRows(failed.length ? failed : null); setMessage(`成功新增 ${saved.length} 筆。${failed.length ? `剩餘 ${failed.length} 筆未成功；重試不會重複儲存成功項目。\n${errors.join("\n")}` : "複製完成。"}`); setBusy(false)
   }
-  if (legacy) return <div><SecondaryButton onClick={() => setLegacy(false)}>回到手機週班表</SecondaryButton><SchedulePage/></div>
+  if (legacy) return <div><SecondaryButton onClick={() => { setLegacy(false); close(); void getSchedules().then(setRecords).catch(error => setMessage(errorMessage(error, "班表更新失敗"))) }}>回到手機週班表</SecondaryButton><SchedulePage/></div>
   return <div className="schedule-page">
     <PageHead eyebrow="SCHEDULE" title="門市排班" text="手機就能排一整週；店長、店員一起排班，當日出勤再確認實際工時。"><SecondaryButton disabled={busy} onClick={() => setLegacy(true)}>月班表與明細</SecondaryButton></PageHead>
     {message && <div role="status" className="mt-4 whitespace-pre-wrap rounded-lg border border-zinc-700 p-4 text-sm text-zinc-200">{message}</div>}
@@ -70,6 +71,7 @@ export default function MobileSchedulePage() {
       </Panel>
       {user?.role === "manager" && !me && <p className="mt-4 rounded-lg border border-amber-500/40 p-4 text-sm text-amber-300">請管理員確認你的員工資料與所屬門市，並在「權限管理」綁定店長帳號，即可使用「排我自己」。</p>}
       {!roster.some(person => person.position === "manager") && <p className="mt-3 text-sm text-zinc-400">此門市尚無「店長」人員資料。管理員可在員工管理設定職位與所屬門市，店長就會一起列入班表。</p>}
+      <div id="schedule-editor" className="scroll-mt-24" />
       {form && <Panel className="mt-5" title={editingId ? "修改班次" : "新增班次"}><div className="grid gap-4 p-4 sm:grid-cols-2">
         <Field label="班次日期"><input className={inputClass} disabled={busy} type="date" value={form.scheduleDate} onChange={event => setForm({ ...form, scheduleDate: event.target.value })}/></Field>
         <Field label="排班人員"><select className={inputClass} disabled={busy} value={form.employeeId} onChange={event => setForm({ ...form, employeeId: event.target.value })}><option value="">請選擇人員（包含店長）</option>{roster.map(person => <option key={person.id} value={person.id}>{person.name}{person.position === "manager" ? " · 店長" : ""}{person.profileId === user?.id ? "（我）" : ""}</option>)}</select></Field>
