@@ -1,0 +1,9 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><title>班表匯出測試</title><body style="font-family:sans-serif"><h1>班表匯出測試（虛構資料）</h1><button id="generate">產生測試圖片</button><div id="output"></div><script type="module">
+import {prepareScheduleExport,createScheduleImages} from '/src/lib/scheduleExport.ts';
+document.querySelector('#generate').onclick=async()=>{
+const people=Array.from({length:10},(_,i)=>({id:String(i),name:i===0?'測試店長':'測試店員'+i,position:i===0?'manager':'staff',primaryStoreId:'test',supportStoreIds:[]}));
+const records=people.map((p,i)=>({employeeId:p.id,storeId:'test',scheduleDate:'2026-10-02',shiftName:i===1?'晚班':'早班',startTime:i===1?'22:00':'08:00',endTime:i===1?'06:00':'17:00',isLeave:i===2}));
+const files=await createScheduleImages(prepareScheduleExport('test','示範門市','2026-10-02',people,records));
+document.querySelector('#output').replaceChildren();
+for(const file of files){const image=document.createElement('img');image.src=URL.createObjectURL(file.blob);image.style.width='100%';image.alt=file.name;document.querySelector('#output').append(image)}
+};</script></body></html>

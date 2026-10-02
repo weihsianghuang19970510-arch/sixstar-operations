@@ -9,6 +9,8 @@ import { todayLocalISO, type Store, type ScheduleRecord } from "../types/domain"
 import { moveDate, weekDates, copyCandidates } from "../lib/scheduleCalendar"
 import { errorMessage } from "../lib/errors"
 import SchedulePage from "./SchedulePage"
+import ScheduleExportPanel from "../components/ScheduleExportPanel"
+import { prepareScheduleExport } from "../lib/scheduleExport"
 
 export default function MobileSchedulePage() {
   const permissions = useModulePermissions("schedule")
@@ -68,6 +70,12 @@ export default function MobileSchedulePage() {
         <div className="schedule-week-controls px-4 pb-3"><SecondaryButton aria-label="上一週" disabled={busy} onClick={() => navigate(moveDate(date, -7))}><ChevronLeft size={18}/></SecondaryButton><div className="text-center text-sm">{days[0]} ～ {days[6]}<button className="block w-full text-green-400" disabled={busy} onClick={() => navigate(todayLocalISO())}>回到本週</button></div><SecondaryButton aria-label="下一週" disabled={busy} onClick={() => navigate(moveDate(date, 7))}><ChevronRight size={18}/></SecondaryButton></div>
         <div className="schedule-week-days px-3 pb-4">{days.map((day, index) => <button key={day} disabled={busy} aria-pressed={day === date} aria-label={`${day} 星期${["一", "二", "三", "四", "五", "六", "日"][index]}`} onClick={() => navigate(day)} className={`rounded-lg border px-1 py-3 text-center ${day === date ? "border-green-500 text-green-400" : "border-zinc-800 text-zinc-400"}`}><span className="block text-xs">{["一", "二", "三", "四", "五", "六", "日"][index]}</span><span className="my-1 block font-semibold">{Number(day.slice(-2))}</span><span className="block text-xs">{records.filter(row => row.storeId === storeId && row.scheduleDate === day && !row.isLeave).length}人</span></button>)}</div>
         <div className="schedule-actions border-t border-zinc-800 p-4">{permissions.create && <><PrimaryButton disabled={busy || !storeId} onClick={() => open()}><CalendarPlus size={16}/>新增班次</PrimaryButton><SecondaryButton disabled={busy || !storeId} onClick={() => void prepareCopy()}><Copy size={16}/>複製上週</SecondaryButton>{me && <SecondaryButton disabled={busy} onClick={() => open(me.id, dayRecords.find(row => row.employeeId === me.id))}>排我自己</SecondaryButton>}</>}</div>
+        {permissions.view && permissions.export && <ScheduleExportPanel key={`${storeId}:${days[0]}`} disabled={busy || !storeId} load={async () => {
+          if (!permissions.view || !permissions.export) throw new Error("你沒有排班匯出權限。")
+          const [freshRecords, freshPeople] = await Promise.all([getSchedules(), getSchedulePeople()])
+          setRecords(freshRecords); setPeople(freshPeople)
+          return prepareScheduleExport(storeId, stores.find(store => store.id === storeId)?.name ?? "門市", date, freshPeople, freshRecords)
+        }}/>} 
       </Panel>
       {user?.role === "manager" && !me && <p className="mt-4 rounded-lg border border-amber-500/40 p-4 text-sm text-amber-300">請管理員確認你的員工資料與所屬門市，並在「權限管理」綁定店長帳號，即可使用「排我自己」。</p>}
       {!roster.some(person => person.position === "manager") && <p className="mt-3 text-sm text-zinc-400">此門市尚無「店長」人員資料。管理員可在員工管理設定職位與所屬門市，店長就會一起列入班表。</p>}
