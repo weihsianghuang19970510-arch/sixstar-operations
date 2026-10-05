@@ -45,7 +45,7 @@ const fromRow=(row:Record<string,unknown>):ScheduleRecord=>({
   scheduleDate:String(row.work_date),
   storeId:String(row.store_id),
   employeeId:String(row.employee_id),
-  shiftName:joinedName(row.shifts)||"一般班",
+  shiftName:joinedName(row.shifts)||"自訂時間",
   startTime:row.actual_start_time?String(row.actual_start_time).slice(0,5):"",
   endTime:row.actual_end_time?String(row.actual_end_time).slice(0,5):"",
   isLeave:Boolean(row.leave_type),
@@ -101,7 +101,6 @@ export async function saveSchedule(form:ScheduleForm,editingId?:string):Promise<
       : await supabase.from("schedules").insert(payload).select("id,work_date,store_id,employee_id,shift_id,actual_start_time,actual_end_time,leave_type,note,created_at,updated_at,shifts(name)").single()
     if(result.error)throw result.error
     const row=fromRow(result.data as unknown as Record<string,unknown>)
-    if(!row.isLeave&&row.shiftName==="一般班"&&form.shiftName.trim())row.shiftName=form.shiftName.trim()
     return row
   }
 

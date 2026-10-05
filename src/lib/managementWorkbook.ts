@@ -1,4 +1,5 @@
 import type ExcelJS from "exceljs"
+import { downloadExcel } from "./excelDownload"
 
 export type WorkbookCell = string | number
 export type WorkbookSheet = { name: string; headers: string[]; rows: WorkbookCell[][] }
@@ -353,13 +354,5 @@ export async function downloadManagementWorkbook(sheets: WorkbookSheet[], option
   addSummarySheet(workbook, sheets, options)
   sheets.forEach((sheet, index) => addDetailSheet(workbook, sheet, index, options))
   const buffer = await workbook.xlsx.writeBuffer()
-  const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement("a")
-  link.href = url
-  link.download = `六星營運報表_${options.start}_${options.end}.xlsx`
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  downloadExcel(`六星營運報表_${options.start}_${options.end}.xlsx`, buffer)
 }

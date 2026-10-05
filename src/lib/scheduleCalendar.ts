@@ -10,6 +10,12 @@ export function weekDates(date: string): string[] {
   return Array.from({ length: 7 }, (_, index) => moveDate(monday, index))
 }
 
+export function monthDates(date: string): string[] {
+  const [year, month] = date.slice(0, 7).split("-").map(Number)
+  const count = new Date(year, month, 0).getDate()
+  return Array.from({ length: count }, (_, index) => `${year}-${String(month).padStart(2, "0")}-${String(index + 1).padStart(2, "0")}`)
+}
+
 export function copyCandidates<T extends { scheduleDate: string; employeeId: string; storeId: string }>(records: T[], start: string, storeId: string, employeeIds: string[]) {
   const previous = weekDates(moveDate(start, -7))
   const eligible = new Set(employeeIds)
