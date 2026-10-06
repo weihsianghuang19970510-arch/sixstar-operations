@@ -5,7 +5,8 @@ import ScheduleExportPanel from "../components/ScheduleExportPanel"
 import { useModulePermissions } from "../context/PermissionContext"
 import { getCurrentUser, type AppUser } from "../data/auth"
 import { getStores } from "../data/settings"
-import { deleteSchedule, getSchedulePeople, getScheduleShifts, getSchedules, saveSchedule, type ScheduleForm, type SchedulePerson, type ShiftOption } from "../data/schedules"
+import { deleteSchedule, getSchedulePeople, getScheduleShifts, getSchedules, saveSchedule, subscribeSchedules, type ScheduleForm, type SchedulePerson, type ShiftOption } from "../data/schedules"
+import { getScheduleDaySettings, saveScheduleDaySetting, subscribeScheduleDaySettings, type ScheduleDaySetting } from "../data/scheduleDaySettings"
 import { errorMessage } from "../lib/errors"
 import { prepareScheduleExport } from "../lib/scheduleExport"
 import { monthDates } from "../lib/scheduleCalendar"
@@ -25,16 +26,38 @@ export default function MonthlySchedulePage() {
   const [stores, setStores] = useState<Store[]>([]), [people, setPeople] = useState<SchedulePerson[]>([]), [shifts, setShifts] = useState<ShiftOption[]>([]), [records, setRecords] = useState<ScheduleRecord[]>([])
   const [user, setUser] = useState<AppUser | null>(null), [storeId, setStoreId] = useState(""), [date, setDate] = useState(todayLocalISO())
   const [drafts, setDrafts] = useState<Record<string, ScheduleForm | null>>({})
+  const [daySettings, setDaySettings] = useState<ScheduleDaySetting[]>([])
+  const [dayDraft, setDayDraft] = useState<ScheduleDaySetting | null>(null)
   const [presets, setPresets] = useState<Record<string, StaffShiftPreset>>(() => readJSON(PRESET_KEY, {}))
   const [customizing, setCustomizing] = useState<Record<string, boolean>>({})
+  const [exportVersion, setExportVersion] = useState(0)
   const [busy, setBusy] = useState(false), [loading, setLoading] = useState(true), [message, setMessage] = useState("")
   useEffect(() => { void Promise.all([getStores(), getSchedulePeople(), getScheduleShifts(), getSchedules(), getCurrentUser()]).then(([s, p, sh, r, u]) => { setStores(s); setStoreId(s[0]?.id ?? ""); setPeople(p); setShifts(sh); setRecords(r); setUser(u) }).catch(error => setMessage(errorMessage(error, "班表載入失敗"))).finally(() => setLoading(false)) }, [])
+  useEffect(() => {
+    if (!storeId) return
+    const refresh = () => void getSchedules().then(setRecords).catch(error => setMessage(errorMessage(error, "班表更新失敗")))
+    const unsubscribe = subscribeSchedules(refresh)
+    window.addEventListener("focus", refresh)
+    return () => { unsubscribe(); window.removeEventListener("focus", refresh) }
+  }, [storeId])
   const days = monthDates(date), month = date.slice(0, 7), offset = (new Date(`${days[0]}T12:00:00`).getDay() + 6) % 7
+  useEffect(() => {
+    if (!storeId) return
+    let active = true
+    const refresh = () => void getScheduleDaySettings(storeId, month).then(rows => { if (active) setDaySettings(rows) }).catch(error => { if (active) setMessage(errorMessage(error, "門市日期設定載入失敗")) })
+    refresh()
+    const unsubscribe = subscribeScheduleDaySettings(refresh)
+    window.addEventListener("focus", refresh)
+    return () => { active = false; unsubscribe(); window.removeEventListener("focus", refresh) }
+  }, [storeId, month])
   const dayRecords = records.filter(row => row.storeId === storeId && row.scheduleDate === date)
+  const savedDaySetting = daySettings.find(row => row.storeId === storeId && row.workDate === date)
+  const currentDaySetting = dayDraft ?? savedDaySetting ?? { storeId, workDate: date, isClosed: false, mealTime: "" }
   const roster = people.filter(person => person.primaryStoreId === storeId || person.supportStoreIds.includes(storeId))
   const dailyPeople = [...roster, ...people.filter(person => dayRecords.some(row => row.employeeId === person.id) && !roster.some(member => member.id === person.id))]
-  const hasDrafts = Object.keys(drafts).length > 0
-  const navigate = (nextDate: string, nextStore = storeId) => { if (hasDrafts && !window.confirm("當日排班尚未儲存，確定放棄修改？")) return false; setDrafts({}); setCustomizing({}); setDate(nextDate); setStoreId(nextStore); setMessage(""); return true }
+  const preview = storeId ? prepareScheduleExport(storeId, stores.find(store => store.id === storeId)?.name ?? "門市", date, people, records, daySettings) : null
+  const hasDrafts = Object.keys(drafts).length > 0 || dayDraft !== null
+  const navigate = (nextDate: string, nextStore = storeId) => { if (hasDrafts && !window.confirm("當日排班與門市設定尚未儲存，確定放棄修改？")) return false; setDrafts({}); setDayDraft(null); setCustomizing({}); setDate(nextDate); setStoreId(nextStore); setMessage(""); return true }
   const updateDraft = (personId: string, value: ScheduleForm | null) => setDrafts(current => ({ ...current, [personId]: value }))
   const updatePreset = (personId: string, patch: Partial<StaffShiftPreset>) => {
     const key = presetKey(storeId, personId)
@@ -52,10 +75,22 @@ export default function MonthlySchedulePage() {
     updateDraft(personId, drafts[personId] ?? (existing ? toForm(existing) : newForm(date, storeId, personId)))
     setCustomizing(current => ({ ...current, [personId]: true })); setMessage("")
   }
+  const editPreviewCell = (targetDate: string, personId?: string) => {
+    if (!navigate(targetDate)) return
+    if (personId) {
+      const existing = records.find(row => row.storeId === storeId && row.scheduleDate === targetDate && row.employeeId === personId)
+      if (existing ? permissions.update : permissions.create) {
+        setDrafts({ [personId]: existing ? toForm(existing) : newForm(targetDate, storeId, personId) })
+        setCustomizing({ [personId]: true })
+      }
+    }
+    requestAnimationFrame(() => document.getElementById("schedule-day-editor")?.scrollIntoView({ behavior: "smooth", block: "start" }))
+  }
   const saveDay = async () => {
     if (busy || !hasDrafts) return
     setBusy(true); setMessage("")
     const successful: string[] = [], errors: string[] = []
+    let daySettingSaved = false
     const nextRecords = [...records]
     for (const [personId, form] of Object.entries(drafts)) {
       const existing = dayRecords.find(row => row.employeeId === personId)
@@ -66,10 +101,20 @@ export default function MonthlySchedulePage() {
         successful.push(personId)
       } catch (error) { errors.push(`${personName}：${errorMessage(error, "儲存失敗")}`) }
     }
+    if (dayDraft) {
+      try {
+        if (savedDaySetting ? !permissions.update : !permissions.create) throw new Error("沒有修改門市日期設定的權限")
+        const saved = await saveScheduleDaySetting(dayDraft, Boolean(savedDaySetting))
+        setDaySettings(current => [...current.filter(row => !(row.storeId === saved.storeId && row.workDate === saved.workDate)), saved])
+        setDayDraft(null)
+        daySettingSaved = true
+      } catch (error) { errors.push(`門市日期設定：${errorMessage(error, "儲存失敗")}`) }
+    }
     setRecords(nextRecords)
+    if (successful.length || daySettingSaved) setExportVersion(version => version + 1)
     setDrafts(current => Object.fromEntries(Object.entries(current).filter(([id]) => !successful.includes(id))))
     setCustomizing(current => Object.fromEntries(Object.entries(current).filter(([id]) => !successful.includes(id))))
-    setMessage(`已完成 ${successful.length} 筆。${errors.length ? `未成功 ${errors.length} 筆，資料仍保留在畫面上，可修正後重試：\n${errors.join("\n")}` : "當日班表已儲存。"}`)
+    setMessage(`已完成 ${successful.length + Number(daySettingSaved)} 筆。${errors.length ? `未成功 ${errors.length} 筆，資料仍保留在畫面上，可修正後重試：\n${errors.join("\n")}` : "當日班表已儲存。"}`)
     setBusy(false)
   }
   return <div className="schedule-page">
@@ -86,10 +131,22 @@ export default function MonthlySchedulePage() {
       <Panel className="mt-5" title="整月班表" subtitle="點選日期即可安排當天；格內顯示已儲存的上班人數。">
         <div className="grid gap-4 p-4 sm:grid-cols-2"><Field label="排班門市"><select className={inputClass} disabled={busy} value={storeId} onChange={event => navigate(date, event.target.value)}>{!stores.length && <option value="">沒有可查看的門市</option>}{stores.map(store => <option key={store.id} value={store.id}>{store.name}</option>)}</select></Field><Field label="選擇月份"><input className={inputClass} disabled={busy} type="month" value={month} onChange={event => event.target.value && navigate(`${event.target.value}-01`)}/></Field></div>
         <div className="schedule-month-controls px-4 pb-4"><SecondaryButton aria-label="上個月" disabled={busy} onClick={() => navigate(changeMonth(date, -1))}><ChevronLeft size={18}/></SecondaryButton><div className="text-center text-lg font-semibold text-white">{days[0].slice(0, 4)} 年 {Number(days[0].slice(5, 7))} 月<button className="block w-full text-xs font-normal text-green-400" disabled={busy} onClick={() => navigate(todayLocalISO())}>回到本月</button></div><SecondaryButton aria-label="下個月" disabled={busy} onClick={() => navigate(changeMonth(date, 1))}><ChevronRight size={18}/></SecondaryButton></div>
-        <div className="schedule-month-grid px-3 pb-4">{weekdays.map(day => <span className="schedule-month-weekday" key={day}>{day}</span>)}{Array.from({ length: offset }, (_, index) => <span key={`blank-${index}`} />)}{days.map(day => { const count = records.filter(row => row.storeId === storeId && row.scheduleDate === day && !row.isLeave).length; return <button key={day} type="button" disabled={busy} aria-pressed={day === date} aria-label={`${day}，${count} 人上班`} onClick={() => { if (navigate(day)) requestAnimationFrame(() => document.getElementById("schedule-day-editor")?.scrollIntoView({ behavior: "smooth", block: "start" })) }} className={`schedule-month-day ${day === date ? "schedule-month-day-active" : ""}`}><span className="font-semibold">{Number(day.slice(-2))}</span><span className="text-[11px]">{count ? `${count} 人` : "未排班"}</span></button> })}</div>
+        <div className="schedule-month-grid px-3 pb-4">{weekdays.map(day => <span className="schedule-month-weekday" key={day}>{day}</span>)}{Array.from({ length: offset }, (_, index) => <span key={`blank-${index}`} />)}{days.map(day => { const count = records.filter(row => row.storeId === storeId && row.scheduleDate === day && !row.isLeave).length; const closed = daySettings.some(setting => setting.storeId === storeId && setting.workDate === day && setting.isClosed); return <button key={day} type="button" disabled={busy} aria-pressed={day === date} aria-label={`${day}，${closed ? "不營業，" : ""}${count} 人上班`} onClick={() => editPreviewCell(day)} className={`schedule-month-day ${day === date ? "schedule-month-day-active" : ""} ${closed ? "schedule-month-day-closed" : ""}`}><span className="font-semibold">{Number(day.slice(-2))}</span><span className="text-[11px]">{closed ? `不營業 · ${count} 人` : count ? `${count} 人` : "未排班"}</span></button> })}</div>
       </Panel>
+      {preview && <Panel className="mt-5" title="Excel 班表預覽" subtitle="與匯出格式相同。點員工格直接開啟該日班次編輯；點供餐時間格可修改當日設定。修改後按儲存，匯出才會更新。">
+        <div className="space-y-5 p-4">{[preview.days.slice(0, 15), preview.days.slice(15)].filter(part => part.length).map(part => {
+          const start = preview.days.indexOf(part[0])
+          return <div key={part[0]} className="responsive-data-scroll overflow-x-auto rounded-lg border border-zinc-800">
+            <table className="w-full min-w-[1380px] table-fixed border-collapse text-xs text-zinc-200"><thead><tr><th scope="col" className="sticky left-0 z-20 w-36 bg-zinc-900 p-3 text-left">人員</th>{part.map(day => <th scope="col" key={day} className={`p-2 text-center ${preview.closedDates.includes(day) ? "bg-red-900 text-white" : "bg-zinc-900 text-white"}`}><button type="button" onClick={() => editPreviewCell(day)} className="w-full rounded p-1 hover:bg-white/10" aria-label={`${day}${preview.closedDates.includes(day) ? "，不營業" : ""}，編輯當日設定`}>{Number(day.slice(-2))} 日（{["日", "一", "二", "三", "四", "五", "六"][new Date(`${day}T12:00:00`).getDay()]}）</button></th>)}</tr></thead>
+              <tbody>{preview.rows.map((person, index) => <tr key={person.id} className={index % 2 ? "bg-[#101010]" : "bg-[#080808]"}><th scope="row" className="sticky left-0 z-10 border-t border-zinc-800 bg-inherit p-3 text-left font-medium text-white">{person.name}</th>{person.cells.slice(start, start + part.length).map((cell, cellIndex) => <td key={part[cellIndex]} className={`border-t border-zinc-800 p-1 text-center ${preview.closedDates.includes(part[cellIndex]) ? "bg-red-950/40" : ""}`}><button type="button" onClick={() => editPreviewCell(part[cellIndex], person.id)} className={`min-h-12 w-full whitespace-pre-line rounded px-1 py-2 hover:bg-zinc-800 focus-visible:outline ${cell === "休" ? "font-semibold text-red-400" : cell === "—" ? "text-zinc-600" : "text-zinc-200"}`} aria-label={`${person.name} ${part[cellIndex]} ${cell.replaceAll("\n", " ")}，編輯班次`}>{cell}</button></td>)}</tr>)}
+                <tr className="bg-zinc-800/70"><th scope="row" className="sticky left-0 z-10 bg-zinc-800 p-3 text-left font-semibold text-white">供餐時間</th>{part.map(day => <td key={day} className={`p-1 text-center ${preview.closedDates.includes(day) ? "bg-red-950/60" : ""}`}><button type="button" onClick={() => editPreviewCell(day)} className="min-h-11 w-full rounded px-1 py-2 text-zinc-100 hover:bg-zinc-700" aria-label={`${day} 供餐時間 ${preview.mealTimes[day] || "未設定"}，編輯`}>{preview.mealTimes[day] || "—"}</button></td>)}</tr>
+              </tbody></table>
+          </div>
+        })}</div>
+      </Panel>}
       {user?.role === "manager" && !roster.some(person => person.profileId === user.id) && <p className="mt-4 rounded-lg border border-amber-500/40 p-4 text-sm text-amber-300">請管理員在員工管理建立店長資料並綁定店長帳號，店長就能一起排入班表。</p>}
       <div id="schedule-day-editor" className="scroll-mt-20"><Panel className="mt-5" title={`${date} · 當日安排`} subtitle={`${dayRecords.filter(row => !row.isLeave).length} 人上班 · ${dayRecords.filter(row => row.isLeave).length} 人休假`}>
+        <div className="grid gap-3 border-b border-zinc-800 p-4 sm:grid-cols-2"><div className="rounded-lg border border-zinc-800 p-4"><div className="text-xs text-zinc-400">營業狀態</div><label className="mt-3 flex cursor-pointer items-center gap-3 text-sm text-white"><input type="checkbox" disabled={busy || !(savedDaySetting ? permissions.update : permissions.create)} checked={currentDaySetting.isClosed} onChange={event => setDayDraft({ ...currentDaySetting, isClosed: event.target.checked })}/>標示為不營業（紅底）</label><p className="mt-2 text-xs text-zinc-500">紅底只是門市標記，當天仍可排班；不會自動標示週末或國定假日。</p></div><Field label="供餐時間" hint="例：11:00–13:30、17:00–19:00；會顯示在班表最後一列。"><input id="schedule-meal-time" className={inputClass} maxLength={120} disabled={busy || !(savedDaySetting ? permissions.update : permissions.create)} value={currentDaySetting.mealTime} onChange={event => setDayDraft({ ...currentDaySetting, mealTime: event.target.value })} placeholder="未設定" /></Field></div>
         <div className="grid gap-3 p-4 lg:grid-cols-2">{dailyPeople.map(person => {
           const existing = dayRecords.find(row => row.employeeId === person.id)
           const elsewhere = records.some(row => row.employeeId === person.id && row.scheduleDate === date && row.storeId !== storeId)
@@ -106,9 +163,9 @@ export default function MonthlySchedulePage() {
             </>}
           </article>
         })}{!dailyPeople.length && <p className="text-sm text-zinc-400">此門市尚無在職人員。請先在員工管理設定店長與店員的所屬門市。</p>}</div>
-        {(permissions.create || permissions.update || permissions.delete) && <div className="flex flex-wrap items-center gap-3 border-t border-zinc-800 p-4"><PrimaryButton disabled={busy || !hasDrafts} onClick={() => void saveDay()}><Save size={16}/>{busy ? "儲存中…" : `儲存當日排班${hasDrafts ? `（${Object.keys(drafts).length} 筆）` : ""}`}</PrimaryButton>{hasDrafts && <SecondaryButton disabled={busy} onClick={() => { setDrafts({}); setCustomizing({}) }}>放棄修改</SecondaryButton>}<span className="text-xs text-zinc-500">只有按「儲存當日排班」才會寫入資料。</span></div>}
+        {(permissions.create || permissions.update || permissions.delete) && <div className="flex flex-wrap items-center gap-3 border-t border-zinc-800 p-4"><PrimaryButton disabled={busy || !hasDrafts} onClick={() => void saveDay()}><Save size={16}/>{busy ? "儲存中…" : `儲存當日排班${hasDrafts ? `（${Object.keys(drafts).length + Number(Boolean(dayDraft))} 筆）` : ""}`}</PrimaryButton>{hasDrafts && <SecondaryButton disabled={busy} onClick={() => { setDrafts({}); setDayDraft(null); setCustomizing({}) }}>放棄修改</SecondaryButton>}<span className="text-xs text-zinc-500">只有按「儲存當日排班」才會寫入資料。</span></div>}
       </Panel></div>
-      {permissions.view && permissions.export && <Panel className="mt-5" title="匯出整月班表"><ScheduleExportPanel key={`${storeId}:${month}`} disabled={busy || !storeId} load={async () => { const [freshRecords, freshPeople] = await Promise.all([getSchedules(), getSchedulePeople()]); setRecords(freshRecords); setPeople(freshPeople); return prepareScheduleExport(storeId, stores.find(store => store.id === storeId)?.name ?? "門市", date, freshPeople, freshRecords) }}/ ></Panel>}
+      {permissions.view && permissions.export && <Panel className="mt-5" title="匯出整月班表"><ScheduleExportPanel key={`${storeId}:${month}:${exportVersion}`} disabled={busy || !storeId || hasDrafts} load={async () => { const [freshRecords, freshPeople, freshSettings] = await Promise.all([getSchedules(), getSchedulePeople(), getScheduleDaySettings(storeId, month)]); setRecords(freshRecords); setPeople(freshPeople); setDaySettings(freshSettings); return prepareScheduleExport(storeId, stores.find(store => store.id === storeId)?.name ?? "門市", date, freshPeople, freshRecords, freshSettings) }}/ ></Panel>}
     </>}
   </div>
 }
