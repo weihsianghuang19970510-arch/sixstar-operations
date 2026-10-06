@@ -30,78 +30,108 @@ export async function createScheduleExcel(data: ScheduleExport): Promise<Schedul
   const book = new ExcelJS.Workbook()
   book.creator = "六星營運管理"
   book.created = new Date()
-  for (const [part, subset] of [["上半月", data.days.slice(0, 16)], ["下半月", data.days.slice(16)]] as const) {
+  // Excel's A3 paper code is 8; ExcelJS accepts it at runtime although its enum omits A3.
+  const sheet = book.addWorksheet("整月班表", { views: [{ state: "frozen", xSplit: 1, ySplit: 6, showGridLines: false }], pageSetup: { orientation: "landscape", paperSize: 8 as 9, fitToPage: true, fitToWidth: 1, fitToHeight: 1 } })
+  sheet.columns = [{ width: 22 }, ...Array.from({ length: 16 }, () => ({ width: 17 }))]
+  sheet.mergeCells("A2:Q2")
+  sheet.getCell("A2").value = `${data.storeName} ${data.days[0].slice(0, 7)} 整月班表`
+  sheet.getCell("A2").font = { name: "Microsoft JhengHei", size: 16, bold: true, color: { argb: "FF173D32" } }
+  sheet.getRow(2).height = 28
+  sheet.getCell("A3").value = `${data.days[0]} ～ ${data.days.at(-1)}`
+  sheet.getCell("A4").value = `匯出時間（台北）：${data.generatedAt}`
+  let rowNumber = 5
+  for (const [part, subset] of [["1–15 日", data.days.slice(0, 15)], ["16 日至月底", data.days.slice(15)]] as const) {
     if (!subset.length) continue
-    const sheet = book.addWorksheet(part, { views: [{ state: "frozen", xSplit: 1, ySplit: 5, showGridLines: false }], pageSetup: { orientation: "landscape", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "1:5" } })
-    sheet.columns = [{ width: 22 }, ...subset.map(() => ({ width: 18 }))]
-    sheet.getCell("A2").value = `${data.storeName} ${data.days[0].slice(0, 7)} 整月班表 · ${part}`
-    sheet.getCell("A2").font = { name: "Microsoft JhengHei", size: 16, bold: true, color: { argb: "FF173D32" } }
-    sheet.getRow(2).height = 28
-    sheet.getCell("A3").value = `${data.days[0]} ～ ${data.days.at(-1)}`
-    sheet.getCell("A4").value = `匯出時間（台北）：${data.generatedAt}`
-    sheet.getRow(5).values = ["人員", ...subset.map(day => `${Number(day.slice(-2))} 日（${weekdays[new Date(`${day}T12:00:00`).getDay()]}）`)]
-    sheet.getRow(5).height = 28
-    const start = data.days.indexOf(subset[0])
-    data.rows.forEach(item => { const cells = item.cells.slice(start, start + subset.length); const row = sheet.addRow([item.name, ...cells]); row.height = Math.max(48, ...cells.map(cell => cell.split("\n").length * 16 + 12)) })
-    sheet.eachRow((row, index) => { if (index < 5) return; row.eachCell(cell => {
-      const header = index === 5
-      cell.font = { name: "Microsoft JhengHei", size: 10, bold: header, color: { argb: `FF${header ? "FFFFFF" : cell.value === "休假" ? "965D20" : "202D28"}` } }
+    const sectionRow = rowNumber++
+    sheet.mergeCells(sectionRow, 1, sectionRow, 17)
+    const sectionCell = sheet.getCell(sectionRow, 1)
+    sectionCell.value = part
+    sectionCell.font = { name: "Microsoft JhengHei", size: 11, bold: true, color: { argb: "FFFFFFFF" } }
+    sectionCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF123322" } }
+    sectionCell.alignment = { vertical: "middle" }
+    sheet.getRow(sectionRow).height = 24
+    const headerRow = sheet.getRow(rowNumber++)
+    headerRow.values = ["人員", ...subset.map(day => `${Number(day.slice(-2))} 日（${weekdays[new Date(`${day}T12:00:00`).getDay()]}）`)]
+    headerRow.height = 28
+    for (let col = 1; col <= 17; col++) {
+      const cell = headerRow.getCell(col)
+      cell.font = { name: "Microsoft JhengHei", size: 10, bold: true, color: { argb: "FFFFFFFF" } }
       cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true }
-      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: `FF${header ? "173D32" : index % 2 ? "F0F5F2" : "FFFFFF"}` } }
-      cell.border = { bottom: { style: "hair", color: { argb: "FFD9E3DC" } } }
-    }) })
-    const footer = sheet.addRow([legend]); footer.font = { name: "Microsoft JhengHei", size: 10, color: { argb: "FF637069" } }; footer.height = 24
-    sheet.pageSetup.printArea = `A1:${sheet.getColumn(subset.length + 1).letter}${sheet.rowCount}`
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF173D32" } }
+    }
+    const start = data.days.indexOf(subset[0])
+    data.rows.forEach((item, index) => {
+      const cells = item.cells.slice(start, start + subset.length)
+      const row = sheet.getRow(rowNumber++)
+      row.values = [item.name, ...cells]
+      row.height = Math.max(45, ...cells.map(cell => cell.split("\n").length * 15 + 12))
+      for (let col = 1; col <= 17; col++) {
+        const cell = row.getCell(col)
+        cell.font = { name: "Microsoft JhengHei", size: 10, bold: col === 1, color: { argb: `FF${cell.value === "休假" ? "965D20" : "202D28"}` } }
+        cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true }
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: `FF${index % 2 ? "F0F5F2" : "FFFFFF"}` } }
+        cell.border = { bottom: { style: "hair", color: { argb: "FFD9E3DC" } } }
+      }
+    })
+    rowNumber++
   }
+  sheet.mergeCells(rowNumber, 1, rowNumber, 17)
+  sheet.getCell(rowNumber, 1).value = legend
+  sheet.getCell(rowNumber, 1).font = { name: "Microsoft JhengHei", size: 10, color: { argb: "FF637069" } }
+  sheet.getRow(rowNumber).height = 24
+  sheet.pageSetup.printArea = `A1:Q${rowNumber}`
   return [excelFile(`${filename(data)}.xlsx`, await book.xlsx.writeBuffer())]
 }
 
 export async function createScheduleImages(data: ScheduleExport): Promise<ScheduleExportFile[]> {
   await document.fonts.ready
-  const output: ScheduleExportFile[] = []
-  const offset = (new Date(`${data.days[0]}T12:00:00`).getDay() + 6) % 7
-  const weeks = Math.ceil((data.days.length + offset) / 7)
-  const pages = Math.ceil(weeks / 3)
-  for (let page = 0; page < pages; page++) {
-    const canvas = document.createElement("canvas")
-    canvas.width = 1600
-    const ctx = canvas.getContext("2d")
-    if (!ctx) throw new Error("此瀏覽器無法產生圖片，請改用 Excel 匯出。")
-    const left = 30, width = 220
-    ctx.font = '16px "Microsoft JhengHei", "PingFang TC", sans-serif'
-    const wrap = (value: string) => { const lines: string[] = []; let line = ""; for (const char of value) { if (ctx.measureText(line + char).width > width - 20 && line) { lines.push(line); line = "" }; line += char }; lines.push(line); return lines }
-    const grid = Array.from({ length: Math.min(3, weeks - page * 3) }, (_, relativeWeek) => Array.from({ length: 7 }, (_, col) => {
-      const index = (page * 3 + relativeWeek) * 7 + col - offset
-      const date = data.days[index]
-      if (!date) return { date: "", lines: [] as string[] }
-      const entries = data.entries.filter(item => item.date === date)
-      return { date, lines: entries.length ? entries.flatMap(item => [...wrap(`${item.name}：${item.detail}`), ""]) : ["未排班"] }
-    }))
-    const heights = grid.map(week => Math.max(120, ...week.map(col => 55 + col.lines.length * 22)))
-    canvas.height = 220 + heights.reduce((sum, height) => sum + height, 0)
-    ctx.fillStyle = "#050505"; ctx.fillRect(0, 0, canvas.width, canvas.height)
-    ctx.fillStyle = "#FFFFFF"; ctx.font = 'bold 32px "Microsoft JhengHei", sans-serif'; ctx.fillText(`${data.storeName} ${data.days[0].slice(0, 7)} 整月班表`, left, 52)
-    ctx.font = '17px "Microsoft JhengHei", sans-serif'; ctx.fillStyle = "#A1A1AA"
-    ctx.fillText(`${data.days[0]} ～ ${data.days.at(-1)}   第 ${page + 1} / ${pages} 頁`, left, 84)
-    ctx.fillText(`匯出時間（台北）：${data.generatedAt}`, left, 111)
-    ctx.fillStyle = "#123322"; ctx.fillRect(left, 133, width * 7, 40)
-    ctx.fillStyle = "#FFFFFF"; ctx.font = '18px "Microsoft JhengHei", sans-serif'
-    ;["一", "二", "三", "四", "五", "六", "日"].forEach((name, i) => ctx.fillText(`星期${name}`, left + i * width + 14, 160))
-    let y = 173
-    grid.forEach((week, weekIndex) => { week.forEach((col, i) => {
-      const x = left + i * width
-      ctx.fillStyle = i >= 5 ? "#101810" : "#0A0A0A"; ctx.fillRect(x, y, width, heights[weekIndex])
-      if (col.date) {
-        ctx.fillStyle = "#4ADE80"; ctx.font = 'bold 19px "Microsoft JhengHei", sans-serif'; ctx.fillText(String(Number(col.date.slice(-2))), x + 12, y + 27)
-        ctx.font = '16px "Microsoft JhengHei", sans-serif'
-        col.lines.forEach((line, lineIndex) => { ctx.fillStyle = line.includes("休假") ? "#FBBF24" : "#E4E4E7"; ctx.fillText(line, x + 12, y + 54 + lineIndex * 22) })
-      }
-      ctx.strokeStyle = "#27272A"; ctx.strokeRect(x, y, width, heights[weekIndex])
-    }); y += heights[weekIndex] })
-    ctx.fillStyle = "#A1A1AA"; ctx.font = '15px "Microsoft JhengHei", sans-serif'; ctx.fillText(legend, left, y + 30)
-    const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error("圖片產生失敗，請改用 Excel 匯出。")), "image/png"))
-    output.push({ name: `${filename(data)}${pages > 1 ? `_${page + 1}` : ""}.png`, blob })
-    canvas.width = canvas.height = 0
+  const canvas = document.createElement("canvas")
+  const ctx = canvas.getContext("2d")
+  if (!ctx) throw new Error("此瀏覽器無法產生圖片，請改用 Excel 匯出。")
+  const left = 30, nameWidth = 180, dayWidth = 90, columns = 16
+  canvas.width = left * 2 + nameWidth + dayWidth * columns
+  ctx.font = '14px "Microsoft JhengHei", "PingFang TC", sans-serif'
+  const wrap = (value: string, width: number) => value.split("\n").flatMap(part => {
+    const lines: string[] = []; let line = ""
+    for (const char of part) { if (ctx.measureText(line + char).width > width - 12 && line) { lines.push(line); line = "" }; line += char }
+    lines.push(line)
+    return lines
+  })
+  const sections = [["1–15 日", data.days.slice(0, 15)], ["16 日至月底", data.days.slice(15)]] as const
+  const prepared = sections.filter(([, days]) => days.length).map(([title, days]) => {
+    const start = data.days.indexOf(days[0])
+    const rows = data.rows.map(row => ({ name: wrap(row.name, nameWidth), cells: row.cells.slice(start, start + days.length).map(value => wrap(value, dayWidth)) }))
+    const heights = rows.map(row => Math.max(54, row.name.length * 19 + 12, ...row.cells.map(lines => lines.length * 19 + 12)))
+    return { title, days, rows, heights }
+  })
+  canvas.height = 165 + prepared.reduce((sum, section) => sum + 72 + section.heights.reduce((total, height) => total + height, 0) + 22, 0) + 50
+  ctx.fillStyle = "#050505"; ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.fillStyle = "#FFFFFF"; ctx.font = 'bold 32px "Microsoft JhengHei", sans-serif'; ctx.fillText(`${data.storeName} ${data.days[0].slice(0, 7)} 整月班表`, left, 48)
+  ctx.font = '17px "Microsoft JhengHei", sans-serif'; ctx.fillStyle = "#A1A1AA"
+  ctx.fillText(`${data.days[0]} ～ ${data.days.at(-1)}`, left, 80)
+  ctx.fillText(`匯出時間（台北）：${data.generatedAt}`, left, 108)
+  let y = 140
+  for (const section of prepared) {
+    ctx.fillStyle = "#123322"; ctx.fillRect(left, y, nameWidth + dayWidth * columns, 32)
+    ctx.fillStyle = "#FFFFFF"; ctx.font = 'bold 18px "Microsoft JhengHei", sans-serif'; ctx.fillText(section.title, left + 12, y + 23)
+    y += 32
+    ctx.fillStyle = "#173D32"; ctx.fillRect(left, y, nameWidth + dayWidth * columns, 40)
+    ctx.fillStyle = "#FFFFFF"; ctx.font = '15px "Microsoft JhengHei", sans-serif'; ctx.fillText("人員", left + 12, y + 26)
+    section.days.forEach((day, index) => ctx.fillText(`${Number(day.slice(-2))}（${weekdays[new Date(`${day}T12:00:00`).getDay()]}）`, left + nameWidth + index * dayWidth + 7, y + 26))
+    y += 40
+    section.rows.forEach((row, rowIndex) => {
+      const height = section.heights[rowIndex]
+      ctx.fillStyle = rowIndex % 2 ? "#101810" : "#0A0A0A"; ctx.fillRect(left, y, nameWidth + dayWidth * columns, height)
+      ctx.font = '14px "Microsoft JhengHei", sans-serif'
+      row.name.forEach((line, index) => { ctx.fillStyle = "#FFFFFF"; ctx.fillText(line, left + 10, y + 22 + index * 19) })
+      row.cells.forEach((lines, column) => lines.forEach((line, index) => { ctx.fillStyle = line === "休假" ? "#FBBF24" : line === "—" ? "#71717A" : "#E4E4E7"; ctx.fillText(line, left + nameWidth + column * dayWidth + 6, y + 22 + index * 19) }))
+      ctx.strokeStyle = "#27272A"; ctx.beginPath(); ctx.moveTo(left, y + height); ctx.lineTo(left + nameWidth + dayWidth * columns, y + height); ctx.stroke()
+      y += height
+    })
+    y += 22
   }
-  return output
+  ctx.fillStyle = "#A1A1AA"; ctx.font = '15px "Microsoft JhengHei", sans-serif'; ctx.fillText(legend, left, y + 18)
+  const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error("圖片產生失敗，請改用 Excel 匯出。")), "image/png"))
+  canvas.width = canvas.height = 0
+  return [{ name: `${filename(data)}.png`, blob }]
 }
