@@ -1,15 +1,6 @@
-import { useEffect, useState } from "react"
+import { lazy, Suspense, useEffect, useState } from "react"
 import { BarChart3, ChevronRight, CircleDollarSign, LogOut, Moon, Package, ReceiptText, Settings2, Sun, Trash2, UserCog, Users, Wallet, Wrench } from "lucide-react"
 import AuthPage from "./pages/AuthPage"
-import BusinessRecordsPage from "./pages/BusinessRecordsPage"
-import DashboardPage from "./pages/DashboardPage"
-import FixedCostsPage from "./pages/FixedCostsPage"
-import PeoplePage from "./pages/PeoplePage"
-import PurchasesPage from "./pages/PurchasesPage"
-import SchedulePage from "./pages/MonthlySchedulePage"
-import SettingsPage from "./pages/SettingsPage"
-import VariableCostsPage from "./pages/VariableCostsPage"
-import WastePage from "./pages/WastePage"
 import { getCurrentUser, signOut, subscribeAuth, type AppUser } from "./data/auth"
 import { can } from "./data/permissions"
 import { getSettings, subscribeSettings } from "./data/settings"
@@ -18,6 +9,16 @@ import { applyTypographySettings } from "./lib/typography"
 import { PermissionProvider } from "./context/PermissionContext"
 import { DEFAULT_SETTINGS, type PermissionModule, type SystemSettings } from "./types/domain"
 import chickenLogo from "./assets/sixstar-chicken.png"
+
+const BusinessRecordsPage = lazy(() => import("./pages/BusinessRecordsPage"))
+const DashboardPage = lazy(() => import("./pages/DashboardPage"))
+const FixedCostsPage = lazy(() => import("./pages/FixedCostsPage"))
+const PeoplePage = lazy(() => import("./pages/PeoplePage"))
+const PurchasesPage = lazy(() => import("./pages/PurchasesPage"))
+const SchedulePage = lazy(() => import("./pages/MonthlySchedulePage"))
+const SettingsPage = lazy(() => import("./pages/SettingsPage"))
+const VariableCostsPage = lazy(() => import("./pages/VariableCostsPage"))
+const WastePage = lazy(() => import("./pages/WastePage"))
 
 type Page="dashboard"|"business"|"purchases"|"waste"|"fixed"|"variable"|"people"|"schedule"|"settings"|"salesHub"|"peopleHub"
 type MobileTab="dashboard"|"sales"|"people"|"management"
@@ -110,12 +111,12 @@ export default function App(){
  return <PermissionProvider user={user} settings={settings}><div data-theme={theme} className="app-shell min-h-screen bg-black text-zinc-100">
   <aside className="fixed inset-y-0 left-0 z-40 hidden w-[232px] flex-col border-r border-zinc-800 bg-black lg:flex">
    <div className="border-b border-zinc-900 px-5 py-5"><div className="flex items-center gap-3"><div className="brand-mark brand-mark-sidebar"><img src={brandLogo} alt="" /></div><div><div className="text-lg font-semibold tracking-tight text-white">{settings.companyName}</div><div className="mt-1 text-[10px] tracking-[0.22em] text-zinc-600">{settings.loginUi.operationsLabel}</div></div></div></div>
-   <nav className="px-3 py-5">{navItems.map(item=>{const Icon=item.icon,active=page===item.id;return <button key={item.id} onClick={()=>navigate(item.id)} className={`mb-1 flex h-11 w-full items-center gap-3 rounded-md border px-3 text-sm transition ${active?"border-zinc-700 bg-[#0a0a0a] text-white":"border-transparent text-zinc-500 hover:border-zinc-900 hover:bg-[#050505] hover:text-white"}`}><Icon size={17}/><span>{labelFor(item.id,item.label)}</span></button>})}</nav>
+   <nav aria-label="主要導覽" className="min-h-0 flex-1 overflow-y-auto px-3 py-5">{navItems.map(item=>{const Icon=item.icon,active=page===item.id;return <button key={item.id} aria-current={active?"page":undefined} onClick={()=>navigate(item.id)} className={`mb-1 flex h-11 w-full items-center gap-3 rounded-md border px-3 text-sm transition ${active?"border-zinc-700 bg-[#0a0a0a] text-white":"border-transparent text-zinc-500 hover:border-zinc-900 hover:bg-[#050505] hover:text-white"}`}><Icon size={17}/><span>{labelFor(item.id,item.label)}</span></button>})}</nav>
    <div className="mt-auto border-t border-zinc-900 px-5 py-5"><div className="truncate text-xs text-zinc-400">{user.email}</div><div className="mt-1 text-[10px] text-zinc-600">{isSuperAdmin?"SUPER ADMIN":user.role.toUpperCase()}</div><div className="mt-4 flex items-center gap-4"><button onClick={toggleTheme} className="header-icon-button inline-flex items-center gap-2 text-xs text-zinc-500 transition hover:text-white" aria-label={theme==="dark"?"切換為淺色主題":"切換為深色主題"}>{theme==="dark"?<Sun size={14}/>:<Moon size={14}/>}主題</button><button onClick={async()=>{await signOut();setUser(null)}} className="header-icon-button inline-flex items-center gap-2 text-xs text-zinc-600 transition hover:text-white"><LogOut size={13}/>登出</button></div></div>
   </aside>
   <header className="fixed left-0 right-0 top-0 z-[60] flex h-[64px] items-center border-b border-zinc-900 bg-black/95 px-4 backdrop-blur lg:left-[232px] lg:px-7"><div className="flex min-w-0 items-center gap-2.5"><div className="brand-mark brand-mark-mobile lg:hidden"><img src={brandLogo} alt="" /></div><div className="min-w-0"><div className="truncate text-[9px] tracking-[0.16em] text-zinc-600">{settings.appName}</div><div className="mt-0.5 truncate text-sm font-medium text-white">{currentLabel}</div></div></div><div className="ml-auto flex shrink-0 items-center gap-3 lg:hidden"><button onClick={toggleTheme} className="header-icon-button flex h-9 w-9 items-center justify-center text-zinc-400 transition hover:text-white" aria-label={theme==="dark"?"切換為淺色主題":"切換為深色主題"}>{theme==="dark"?<Sun size={17}/>:<Moon size={17}/>}</button><button onClick={async()=>{await signOut();setUser(null)}} className="header-icon-button flex h-9 w-9 items-center justify-center text-zinc-500 transition hover:text-white"><LogOut size={16}/></button></div></header>
   <main className="min-h-screen pb-24 pt-[64px] lg:ml-[232px] lg:pb-0">
-   <div key={page} className="page-transition mx-auto w-full max-w-[1500px] overflow-x-hidden px-3 py-5 sm:px-4 sm:py-7 md:px-8">
+   <div key={page} className="page-transition mx-auto w-full max-w-[1500px] px-3 py-5 sm:px-4 sm:py-7 md:px-8"><Suspense fallback={<div role="status" className="loading-sheen rounded-md border border-zinc-800 px-5 py-6 text-sm text-zinc-400">正在載入頁面…</div>}>
     {page==="dashboard"&&allowed("dashboard")&&<DashboardPage/>}
     {page==="business"&&allowed("business")&&<BusinessRecordsPage createSignal={createBusinessSignal}/>} 
     {page==="purchases"&&allowed("purchases")&&<PurchasesPage/>}
@@ -127,7 +128,7 @@ export default function App(){
     {page==="settings"&&canAccessManagement&&<SettingsPage userRole={user.role} brandLogo={brandLogo} onBrandLogoChange={setBrandLogo}/>}
     {page==="salesHub"&&<Hub title="營業" subtitle="每日收入、進貨與成本紀錄" items={salesItems} onNavigate={navigate}/>} 
     {page==="peopleHub"&&<Hub title="人事" subtitle="人員與排班管理" items={peopleItems} onNavigate={navigate}/>} 
-   </div>
+   </Suspense></div>
   </main>
   <nav data-mobile-nav="true" className="mobile-bottom-nav fixed bottom-0 left-0 right-0 z-50 grid grid-cols-4 border-t border-zinc-800 bg-black pb-[env(safe-area-inset-bottom)] lg:hidden">{[
     {id:"dashboard" as MobileTab,label:labelFor("dashboard","營運總覽"),icon:BarChart3,visible:allowed("dashboard")},

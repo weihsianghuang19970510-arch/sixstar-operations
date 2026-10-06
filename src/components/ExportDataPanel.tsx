@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Download, Loader2 } from "lucide-react"
 import { useModulePermissions } from "../context/PermissionContext"
 import { getBusinessRecords } from "../data/businessRecords"
@@ -44,12 +44,19 @@ export default function ExportDataPanel({ stores, settings }: { stores: Store[];
   const permissionMap: Record<ExportId, { view: boolean; export: boolean }> = { business, purchases, waste, fixedCosts, variableCosts, people, schedule }
   const allowed = useMemo(() => (Object.keys(exportLabels) as ExportId[]).filter((id) => permissionMap[id].view && permissionMap[id].export), [business, purchases, waste, fixedCosts, variableCosts, people, schedule])
   const [selected, setSelected] = useState<ExportId[]>([])
+  const initializedSelection = useRef(false)
   const [start, setStart] = useState(`${currentMonthLocal()}-01`)
   const [end, setEnd] = useState(todayLocalISO())
   const [storeId, setStoreId] = useState("")
   const [exporting, setExporting] = useState(false)
   const [message, setMessage] = useState("")
-  useEffect(() => { setSelected((current) => current.length ? current.filter((id) => allowed.includes(id)) : allowed) }, [allowed])
+  useEffect(() => {
+    setSelected((current) => {
+      if (!initializedSelection.current && allowed.length) { initializedSelection.current = true; return allowed }
+      const permitted = current.filter((id) => allowed.includes(id))
+      return permitted.length === current.length ? current : permitted
+    })
+  }, [allowed])
   const storeName = (id?: string) => stores.find((store) => store.id === id)?.name ?? (id || "尚未綁定")
   const inStore = (id?: string) => !storeId || id === storeId
 
@@ -60,7 +67,8 @@ export default function ExportDataPanel({ stores, settings }: { stores: Store[];
     setExporting(true); setMessage("")
     try {
       const sheets: WorkbookSheet[] = []
-      for (const id of permitted) {
+      for (const [index, id] of permitted.entries()) {
+        setMessage(`正在整理 ${exportLabels[id]}（${index + 1}/${permitted.length}）…`)
         if (id === "business") {
           const rows = (await getBusinessRecords({ start, end })).filter((r) => inStore(r.storeId))
           sheets.push({ name: exportLabels[id], headers: ["日期","門市","現金","電子支付","外送平台","收入合計","備註"], rows: rows.map((r) => [r.businessDate,storeName(r.storeId),r.cashAmount,r.electronicPaymentAmount,r.deliveryPlatformAmount,r.revenue,r.note]) })
@@ -93,6 +101,7 @@ export default function ExportDataPanel({ stores, settings }: { stores: Store[];
           sheets.push({ name: "人事成本", headers: ["日期","門市","員工","人事成本"], rows: laborRows.map((r) => [r.costDate,storeName(r.storeId),employeeName(r.employeeId),r.laborCost]) })
         }
       }
+      setMessage("正在排版報表與圖表…")
       await downloadManagementWorkbook(sheets, {
         start,
         end,
@@ -100,7 +109,7 @@ export default function ExportDataPanel({ stores, settings }: { stores: Store[];
         foodCostCategoryLabels: settings.purchaseCategoryDefinitions.filter((category) => settings.foodCostCategories.includes(category.id)).map((category) => category.name),
         wasteRatioBasis: settings.wasteRatioBasis,
       })
-      setMessage(`已匯出管理摘要、6 組圖表與 ${sheets.length} 個明細項目`)
+      setMessage(`已匯出 ${sheets.length} 個明細工作表與管理摘要；未選取的項目不會列入計算。`)
     } catch (error) {
       setMessage(error instanceof Error ? `匯出失敗：${error.message}` : "匯出失敗")
     } finally { setExporting(false) }
@@ -116,6 +125,6 @@ export default function ExportDataPanel({ stores, settings }: { stores: Store[];
         {allowed.length ? <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{allowed.map((id) => <label key={id} className="flex items-center gap-3 rounded-md border border-zinc-800 bg-[#050505] px-4 py-3 text-sm text-zinc-300"><input type="checkbox" checked={selected.includes(id)} onChange={(e) => setSelected(e.target.checked ? [...selected, id] : selected.filter((item) => item !== id))} />{exportLabels[id]}</label>)}</div> : <div className="rounded-md border border-zinc-800 p-5 text-sm text-zinc-500">目前沒有任何可匯出的項目，請由超級管理員開啟對應功能的查看與匯出權限。</div>}
       </fieldset>
     </div>
-    <div className="flex flex-col gap-3 border-t border-zinc-800 px-6 py-5 sm:flex-row sm:items-center sm:justify-between"><span className="text-sm text-zinc-300">{message}</span><PrimaryButton disabled={exporting || allowed.length === 0} onClick={() => void runExport()}>{exporting ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}{exporting ? "匯出中…" : "匯出 Excel"}</PrimaryButton></div>
+    <div className="flex flex-col gap-3 border-t border-zinc-800 px-6 py-5 sm:flex-row sm:items-center sm:justify-between"><span role="status" aria-live="polite" className="text-sm text-zinc-300">{message}</span><PrimaryButton disabled={exporting || selected.length === 0 || allowed.length === 0} onClick={() => void runExport()}>{exporting ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}{exporting ? "匯出中…" : "匯出 Excel"}</PrimaryButton></div>
   </Panel>
 }

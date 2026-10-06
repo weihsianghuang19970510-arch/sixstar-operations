@@ -14,7 +14,7 @@ type ExportOptions = {
 
 type ChartDatum = { label: string; value: number }
 
-const COLORS = ["#B42328", "#D9A441", "#1F6B4F", "#2563EB", "#7C3AED", "#E16B2D", "#64748B"]
+const COLORS = ["#18181B", "#B91C1C", "#15803D", "#52525B", "#A1A1AA", "#7F1D1D", "#166534"]
 const MONEY_HEADERS = new Set(["現金", "電子支付", "外送平台", "收入合計", "金額", "單位成本", "報廢金額", "房租", "水費", "電費", "瓦斯", "網路", "電話", "其他", "合計", "月薪", "時薪"])
 
 function byName(sheets: WorkbookSheet[], name: string) {
@@ -94,13 +94,13 @@ function canvasBase(title: string, subtitle?: string) {
   canvas.height = 440
   const ctx = canvas.getContext("2d")
   if (!ctx) throw new Error("瀏覽器無法建立圖表")
-  ctx.fillStyle = "#FFFCF7"
+  ctx.fillStyle = "#FFFFFF"
   ctx.fillRect(0, 0, canvas.width, canvas.height)
-  ctx.fillStyle = "#241B18"
+  ctx.fillStyle = "#18181B"
   ctx.font = "700 30px Arial, sans-serif"
   ctx.fillText(title, 38, 48)
   if (subtitle) {
-    ctx.fillStyle = "#7C6258"
+    ctx.fillStyle = "#71717A"
     ctx.font = "18px Arial, sans-serif"
     ctx.fillText(subtitle, 38, 78)
   }
@@ -109,9 +109,9 @@ function canvasBase(title: string, subtitle?: string) {
 
 function emptyChart(title: string, subtitle = "此期間沒有資料，或未選擇對應匯出項目") {
   const { canvas, ctx } = canvasBase(title)
-  ctx.fillStyle = "#F4E9D7"
+  ctx.fillStyle = "#F4F4F5"
   ctx.fillRect(38, 112, 924, 260)
-  ctx.fillStyle = "#8B756B"
+  ctx.fillStyle = "#71717A"
   ctx.font = "22px Arial, sans-serif"
   ctx.textAlign = "center"
   ctx.fillText(subtitle, 500, 250)
@@ -123,15 +123,15 @@ function lineChart(title: string, data: ChartDatum[]) {
   const { canvas, ctx } = canvasBase(title, "每日收入合計")
   const left = 86, top = 112, width = 842, height = 245
   const max = Math.max(...data.map((item) => item.value), 1)
-  ctx.strokeStyle = "#E4D8C4"
+  ctx.strokeStyle = "#E4E4E7"
   ctx.lineWidth = 1
   for (let i = 0; i <= 4; i++) {
     const y = top + height * i / 4
     ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(left + width, y); ctx.stroke()
-    ctx.fillStyle = "#8B756B"; ctx.font = "15px Arial"; ctx.textAlign = "right"
+    ctx.fillStyle = "#71717A"; ctx.font = "15px Arial"; ctx.textAlign = "right"
     ctx.fillText(compact(max * (1 - i / 4)), left - 12, y + 5)
   }
-  ctx.strokeStyle = "#B42328"
+  ctx.strokeStyle = "#18181B"
   ctx.lineWidth = 5
   ctx.lineJoin = "round"
   ctx.beginPath()
@@ -144,9 +144,9 @@ function lineChart(title: string, data: ChartDatum[]) {
   data.forEach((item, index) => {
     const x = left + (data.length === 1 ? width / 2 : width * index / (data.length - 1))
     const y = top + height - item.value / max * height
-    ctx.fillStyle = "#B42328"; ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill()
+    ctx.fillStyle = "#B91C1C"; ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill()
     if (index % Math.max(1, Math.ceil(data.length / 7)) === 0 || index === data.length - 1) {
-      ctx.fillStyle = "#6B5A52"; ctx.font = "14px Arial"; ctx.textAlign = "center"
+      ctx.fillStyle = "#71717A"; ctx.font = "14px Arial"; ctx.textAlign = "center"
       ctx.fillText(item.label.slice(5), x, top + height + 28)
     }
   })
@@ -164,12 +164,12 @@ function donutChart(title: string, data: ChartDatum[]) {
     ctx.beginPath(); ctx.moveTo(270, 245); ctx.arc(270, 245, 125, angle, angle + portion); ctx.closePath()
     ctx.fillStyle = COLORS[index % COLORS.length]; ctx.fill(); angle += portion
   })
-  ctx.fillStyle = "#FFFCF7"; ctx.beginPath(); ctx.arc(270, 245, 72, 0, Math.PI * 2); ctx.fill()
-  ctx.fillStyle = "#241B18"; ctx.font = "700 25px Arial"; ctx.textAlign = "center"; ctx.fillText(compact(total), 270, 252)
+  ctx.fillStyle = "#FFFFFF"; ctx.beginPath(); ctx.arc(270, 245, 72, 0, Math.PI * 2); ctx.fill()
+  ctx.fillStyle = "#18181B"; ctx.font = "700 25px Arial"; ctx.textAlign = "center"; ctx.fillText(compact(total), 270, 252)
   positive.slice(0, 6).forEach((item, index) => {
     const y = 135 + index * 47
     ctx.fillStyle = COLORS[index % COLORS.length]; ctx.fillRect(500, y - 16, 20, 20)
-    ctx.fillStyle = "#3B302B"; ctx.font = "18px Arial"; ctx.textAlign = "left"
+    ctx.fillStyle = "#27272A"; ctx.font = "18px Arial"; ctx.textAlign = "left"
     ctx.fillText(item.label, 535, y)
     ctx.textAlign = "right"; ctx.fillText(`${currency(item.value)}  ${(item.value / total * 100).toFixed(1)}%`, 945, y)
   })
@@ -184,9 +184,9 @@ function horizontalBarChart(title: string, data: ChartDatum[], limit = 7) {
   rows.forEach((item, index) => {
     const y = 115 + index * 43
     const width = 520 * item.value / max
-    ctx.fillStyle = "#F0E7D9"; ctx.fillRect(320, y, 520, 22)
+    ctx.fillStyle = "#F4F4F5"; ctx.fillRect(320, y, 520, 22)
     ctx.fillStyle = COLORS[index % COLORS.length]; ctx.fillRect(320, y, width, 22)
-    ctx.fillStyle = "#3B302B"; ctx.font = "17px Arial"; ctx.textAlign = "right"
+    ctx.fillStyle = "#27272A"; ctx.font = "17px Arial"; ctx.textAlign = "right"
     const label = item.label.length > 14 ? `${item.label.slice(0, 13)}…` : item.label
     ctx.fillText(label, 300, y + 17)
     ctx.textAlign = "left"; ctx.fillText(currency(item.value), 855, y + 17)
@@ -204,8 +204,8 @@ function addChart(workbook: ExcelJS.Workbook, sheet: ExcelJS.Worksheet, base64: 
 }
 
 function detailColumnWidth(header: string) {
-  if (["備註", "其他說明", "支出內容", "品項"].includes(header)) return 26
-  if (["門市", "供應商", "主要門市", "支援門市"].includes(header)) return 18
+  if (["備註", "其他說明", "支出內容", "品項", "支援門市"].includes(header)) return 30
+  if (["門市", "供應商", "主要門市", "員工", "姓名"].includes(header)) return 20
   if (["日期", "月份"].includes(header)) return 13
   return 12
 }
@@ -214,16 +214,16 @@ function addDetailSheet(workbook: ExcelJS.Workbook, source: WorkbookSheet, index
   const sheet = workbook.addWorksheet(source.name.slice(0, 31), { views: [{ state: "frozen", ySplit: 4, showGridLines: false }] })
   sheet.properties.defaultRowHeight = 20
   sheet.getCell("A1").value = `六星營運資料｜${source.name}`
-  sheet.getCell("A1").font = { name: "Arial", size: 16, bold: true, color: { argb: "FF8A171A" } }
+  sheet.getCell("A1").font = { name: "Arial", size: 16, bold: true, color: { argb: "FF18181B" } }
   sheet.getCell("A2").value = `${options.start} 至 ${options.end}｜${options.storeLabel}｜依帳號權限匯出`
-  sheet.getCell("A2").font = { name: "Arial", size: 9, italic: true, color: { argb: "FF7C6258" } }
+  sheet.getCell("A2").font = { name: "Arial", size: 9, italic: true, color: { argb: "FF71717A" } }
   const safeRows = source.rows.map((row) => source.headers.map((_, col) => row[col] ?? ""))
   const table = sheet.addTable({
     name: `ExportTable${index + 1}`,
     ref: "A4",
     headerRow: true,
     totalsRow: false,
-    style: { theme: "TableStyleMedium3", showRowStripes: true },
+    style: { theme: "TableStyleLight1", showRowStripes: false },
     columns: source.headers.map((name) => ({ name })),
     rows: safeRows,
   })
@@ -231,12 +231,18 @@ function addDetailSheet(workbook: ExcelJS.Workbook, source: WorkbookSheet, index
   source.headers.forEach((header, colIndex) => {
     const column = sheet.getColumn(colIndex + 1)
     column.width = detailColumnWidth(header)
-    column.alignment = { vertical: "middle", horizontal: MONEY_HEADERS.has(header) ? "right" : "left" }
+    column.alignment = { vertical: "middle", horizontal: MONEY_HEADERS.has(header) ? "right" : "left", wrapText: ["備註", "其他說明", "支出內容", "品項", "支援門市"].includes(header) }
     if (MONEY_HEADERS.has(header)) column.numFmt = '"$"#,##0.00;[Red]("$"#,##0.00);-'
     if (["數量", "換算後數量", "工時", "成本倍數"].includes(header)) column.numFmt = "#,##0.00"
   })
   sheet.getRow(4).height = 26
   sheet.getRow(4).font = { name: "Arial", size: 10, bold: true, color: { argb: "FFFFFFFF" } }
+  sheet.getRow(4).eachCell((cell) => { cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF18181B" } }; cell.alignment = { vertical: "middle" } })
+  for (let rowIndex = 5; rowIndex < safeRows.length + 5; rowIndex++) {
+    const row = sheet.getRow(rowIndex)
+    row.height = 24
+    row.eachCell((cell) => { cell.font = { name: "Arial", size: 10, color: { argb: "FF27272A" } }; cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: rowIndex % 2 ? "FFFFFFFF" : "FFF4F4F5" } } })
+  }
   sheet.pageSetup = { orientation: source.headers.length > 8 ? "landscape" : "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 }
   sheet.autoFilter = { from: { row: 4, column: 1 }, to: { row: Math.max(4, source.rows.length + 4), column: source.headers.length } }
 }
@@ -248,16 +254,16 @@ function card(sheet: ExcelJS.Worksheet, startCol: number, startRow: number, labe
   const labelCell = sheet.getCell(startRow, startCol)
   labelCell.value = label
   labelCell.font = { name: "Arial", size: 9, bold: true, color: { argb: "FFFFFFFF" } }
-  labelCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF8F2025" } }
+  labelCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF18181B" } }
   labelCell.alignment = { horizontal: "center", vertical: "middle" }
   const valueCell = sheet.getCell(startRow + 1, startCol)
   valueCell.value = value
-  valueCell.font = { name: "Arial", size: 15, bold: true, color: { argb: "FF172033" } }
-  valueCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF7E9" } }
+  valueCell.font = { name: "Arial", size: 15, bold: true, color: { argb: "FF18181B" } }
+  valueCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF4F4F5" } }
   valueCell.alignment = { horizontal: "center", vertical: "middle" }
   if (format && typeof value === "number") valueCell.numFmt = format
   for (let row = startRow; row <= startRow + 2; row++) for (let col = startCol; col <= endCol; col++) {
-    sheet.getCell(row, col).border = { bottom: { style: "thin", color: { argb: "FFD9E0EA" } }, left: col === startCol ? { style: "thin", color: { argb: "FFD9E0EA" } } : undefined, right: col === endCol ? { style: "thin", color: { argb: "FFD9E0EA" } } : undefined }
+    sheet.getCell(row, col).border = { bottom: { style: "thin", color: { argb: "FFD4D4D8" } }, left: col === startCol ? { style: "thin", color: { argb: "FFD4D4D8" } } : undefined, right: col === endCol ? { style: "thin", color: { argb: "FFD4D4D8" } } : undefined }
   }
 }
 
@@ -271,11 +277,11 @@ function addSummarySheet(workbook: ExcelJS.Workbook, sheets: WorkbookSheet[], op
   sheet.getRow(2).height = 28
   sheet.getCell("A1").value = "六星便當｜營運管理報告"
   sheet.getCell("A1").font = { name: "Arial", size: 23, bold: true, color: { argb: "FFFFFFFF" } }
-  sheet.getCell("A1").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF8F2025" } }
+  sheet.getCell("A1").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF18181B" } }
   sheet.getCell("A1").alignment = { vertical: "middle", indent: 1 }
   sheet.getCell("A2").value = `${options.start} 至 ${options.end}｜${options.storeLabel}｜金額單位：新台幣`
-  sheet.getCell("A2").font = { name: "Arial", size: 11, color: { argb: "FF725840" } }
-  sheet.getCell("A2").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF4E9D7" } }
+  sheet.getCell("A2").font = { name: "Arial", size: 11, color: { argb: "FF52525B" } }
+  sheet.getCell("A2").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF4F4F5" } }
   sheet.getCell("A2").alignment = { vertical: "middle", indent: 1 }
 
   const business = byName(sheets, "營業紀錄")
@@ -305,8 +311,8 @@ function addSummarySheet(workbook: ExcelJS.Workbook, sheets: WorkbookSheet[], op
   const metrics: Array<[string, string | number, string?]> = [
     ["營業收入", business ? revenue : "—", money],
     ["平均日營收", business && days ? revenue / days : "—", money],
-    ["已記錄成本", totalCost, money],
-    [labor ? "營運損益" : "營運餘額（未含人事）", business ? balance : "—", money],
+    ["已匯出成本合計", purchases || fixed || variable || labor ? totalCost : "—", money],
+    ["營運餘額（已匯出項目）", business && (purchases || fixed || variable || labor) ? balance : "—", money],
     ["食材成本率", business && revenue && purchases ? foodCost / revenue : "—", pct],
     [options.wasteRatioBasis === "food_cost" ? "報廢率（占食材成本）" : "報廢率（占營收）", business && waste && (options.wasteRatioBasis === "food_cost" ? foodCost > 0 : revenue > 0) ? wasteCost / (options.wasteRatioBasis === "food_cost" ? foodCost : revenue) : "—", pct],
     ["外送收入占比", business && revenue ? delivery / revenue : "—", pct],
@@ -337,22 +343,25 @@ function addSummarySheet(workbook: ExcelJS.Workbook, sheets: WorkbookSheet[], op
     horizontalBarChart("報廢品項排行", wasteItems),
   ]
   ;[[0, 21], [6, 21], [0, 39], [6, 39], [0, 57], [6, 57]].forEach(([col, row], index) => addChart(workbook, sheet, charts[index], col, row))
-  sheet.getCell("A76").value = labor
-    ? "說明：圖表為匯出當下的資料快照；固定成本依所選日期占當月天數分攤，人事成本採實際成本資料。"
-    : "說明：圖表為匯出當下的資料快照；固定成本依所選日期占當月天數分攤。未匯出人事成本，因此營運餘額不等於淨利。"
+  sheet.getCell("A76").value = "說明：圖表為匯出當下的資料快照；固定成本按所選日期占當月天數分攤。成本與營運餘額僅計入本次有權限且選取的項目，不等於完整淨利。"
   sheet.mergeCells("A76:L78")
   sheet.getCell("A76").font = { name: "Arial", size: 10, color: { argb: "FF64748B" } }
   sheet.getCell("A76").alignment = { wrapText: true, vertical: "middle" }
   sheet.pageSetup = { printArea: "A1:L78", orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 }
 }
 
-export async function downloadManagementWorkbook(sheets: WorkbookSheet[], options: ExportOptions) {
+export async function buildManagementWorkbook(sheets: WorkbookSheet[], options: ExportOptions) {
   const { default: ExcelJSRuntime } = await import("exceljs")
   const workbook = new ExcelJSRuntime.Workbook()
   workbook.creator = "六星便當營運管理"
   workbook.created = new Date()
   addSummarySheet(workbook, sheets, options)
   sheets.forEach((sheet, index) => addDetailSheet(workbook, sheet, index, options))
+  return workbook
+}
+
+export async function downloadManagementWorkbook(sheets: WorkbookSheet[], options: ExportOptions) {
+  const workbook = await buildManagementWorkbook(sheets, options)
   const buffer = await workbook.xlsx.writeBuffer()
   downloadExcel(`六星營運報表_${options.start}_${options.end}.xlsx`, buffer)
 }
