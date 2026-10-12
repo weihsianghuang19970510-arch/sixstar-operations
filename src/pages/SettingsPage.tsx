@@ -200,6 +200,8 @@ export default function SettingsPage({
   });
   const [stores, setStores] = useState<Store[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const savingProducts = useRef(new Set<string>());
+  const [savingProductIds, setSavingProductIds] = useState<string[]>([]);
   const [productSearch, setProductSearch] = useState("");
   const [unitSearch, setUnitSearch] = useState("");
   const [message, setMessage] = useSystemNoticeState();
@@ -299,26 +301,61 @@ export default function SettingsPage({
     return () => window.clearTimeout(timer);
   }, [stores, managementPermissions.update, setMessage]);
   useEffect(() => {
-    const signature = JSON.stringify(products);
-    if (
-      userRole !== "super_admin" ||
-      !savedSignatures.current.products ||
-      signature === savedSignatures.current.products ||
-      products.some((p) => !p.code.trim() || !p.name.trim())
-    )
-      return;
+    if (userRole !== "super_admin" || !savedSignatures.current.products) return;
+    const savedProducts = JSON.parse(savedSignatures.current.products) as Product[];
+    const changed = products.filter((product) =>
+      !product.id.startsWith("product_") &&
+      product.code.trim() && product.name.trim() &&
+      JSON.stringify(product) !== JSON.stringify(savedProducts.find((saved) => saved.id === product.id)) &&
+      !savingProducts.current.has(product.id),
+    );
+    if (!changed.length) return;
     const timer = window.setTimeout(async () => {
-      try {
-        const saved = await Promise.all(products.map(saveProduct));
-        savedSignatures.current.products = JSON.stringify(saved);
-        setProducts(saved);
-        setMessage("品項變更已自動套用");
-      } catch (e) {
-        setMessage(e instanceof Error ? e.message : "品項自動套用失敗");
+      for (const product of changed) {
+        if (savingProducts.current.has(product.id)) continue;
+        savingProducts.current.add(product.id);
+        try {
+          const saved = await saveProduct(product);
+          const baseline = JSON.parse(savedSignatures.current.products) as Product[];
+          savedSignatures.current.products = JSON.stringify(baseline.map((item) => item.id === saved.id ? saved : item));
+          setProducts((current) => current.map((item) =>
+            item.id === saved.id && JSON.stringify(item) === JSON.stringify(product) ? saved : item,
+          ));
+          setMessage("品項變更已自動套用");
+        } catch (e) {
+          setMessage(e instanceof Error ? e.message : "品項自動套用失敗");
+        } finally {
+          savingProducts.current.delete(product.id);
+        }
       }
     }, 950);
     return () => window.clearTimeout(timer);
   }, [products, userRole, setMessage]);
+  const saveNewProduct = async (product: Product) => {
+    if (!product.code.trim() || !product.name.trim()) {
+      setMessage("請先填寫品項代碼與名稱");
+      return;
+    }
+    if (products.some((item) => item.id !== product.id && item.code.trim().toLowerCase() === product.code.trim().toLowerCase())) {
+      setMessage(`品項代碼「${product.code.trim()}」已存在`);
+      return;
+    }
+    if (savingProducts.current.has(product.id)) return;
+    savingProducts.current.add(product.id);
+    setSavingProductIds((current) => [...current, product.id]);
+    try {
+      const saved = await saveProduct(product);
+      const baseline = JSON.parse(savedSignatures.current.products) as Product[];
+      savedSignatures.current.products = JSON.stringify([...baseline, saved]);
+      setProducts((current) => current.map((item) => item.id === product.id ? saved : item));
+      setMessage(`品項「${saved.name}」已儲存`);
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "新增品項失敗");
+    } finally {
+      savingProducts.current.delete(product.id);
+      setSavingProductIds((current) => current.filter((id) => id !== product.id));
+    }
+  };
   useEffect(() => {
     const signature = JSON.stringify(suppliers);
     if (
@@ -426,7 +463,7 @@ export default function SettingsPage({
       )
     )
       return;
-    if (!product.code.trim()) {
+    if (product.id.startsWith("product_")) {
       setProducts(products.filter((p) => p.id !== product.id));
       return;
     }
@@ -1960,7 +1997,7 @@ export default function SettingsPage({
                   {products
                     .filter(
                       (p) =>
-                        !productSearch.trim() ||
+                        p.id.startsWith("product_") || !productSearch.trim() ||
                         `${p.code} ${p.name}`
                           .toLowerCase()
                           .includes(productSearch.trim().toLowerCase()),
@@ -2101,18 +2138,22 @@ export default function SettingsPage({
                             }
                           />
                         </label>
-                        <button
-                          onClick={() => void removeProduct(p)}
-                          className="flex items-center justify-center rounded-md border border-red-500/20 text-red-400 hover:bg-red-500/10"
-                        >
-                          <Trash2 size={15} />
-                        </button>
+                        <div className="flex gap-1">
+                          {p.id.startsWith("product_") && <button type="button" disabled={savingProductIds.includes(p.id)} onClick={() => void saveNewProduct(p)} className="rounded-md border border-green-500/60 px-2 text-green-400 disabled:opacity-50">{savingProductIds.includes(p.id) ? "儲存中" : "儲存"}</button>}
+                          <button
+                            aria-label={`刪除品項 ${p.name || p.code || "未命名"}`}
+                            onClick={() => void removeProduct(p)}
+                            className="flex items-center justify-center rounded-md border border-red-500/20 px-2 text-red-400 hover:bg-red-500/10"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
                       </div>
                     ))}
                 </div>
                 <div className="mt-4 flex flex-wrap gap-2">
                   <PrimaryButton
-                    onClick={() => setProducts([...products, newProduct()])}
+                    onClick={() => { setProductSearch(""); setProducts((current) => [...current, newProduct()]); }}
                   >
                     <Plus size={16} />
                     新增品項

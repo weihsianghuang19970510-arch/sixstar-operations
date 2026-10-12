@@ -75,6 +75,9 @@ async function resolveShiftId(name:string):Promise<string|null>{
 
 export async function saveSchedule(form:ScheduleForm,editingId?:string):Promise<ScheduleRecord>{
   if(!form.scheduleDate||!form.storeId||!form.employeeId)throw new Error("請選擇日期、門市與員工")
+  const { getScheduleDaySettings } = await import("./scheduleDaySettings")
+  const daySettings = await getScheduleDaySettings(form.storeId, form.scheduleDate.slice(0,7))
+  if(daySettings.some(setting=>setting.workDate===form.scheduleDate&&setting.isClosed))throw new Error("紅底休息日不能排班，請先取消不營業設定")
   if(!form.isLeave&&(!form.startTime||!form.endTime))throw new Error("請填寫開始與結束時間")
   if(!form.isLeave&&form.startTime===form.endTime)throw new Error("開始與結束時間不能相同")
 

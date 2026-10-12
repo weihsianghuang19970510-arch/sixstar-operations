@@ -854,13 +854,13 @@ async function syncProductUnitConversions(
       product_id: productId,
       unit_id: baseUnitId,
       quantity_in_base_unit: 1,
-      is_default: !box,
+      is_default: !box || String(box.id) === baseUnitId,
       is_active: true,
       deleted_at: null,
       sort_order: 30,
     },
   ];
-  if (pack && packFactor > 0)
+  if (pack && String(pack.id) !== baseUnitId && packFactor > 0)
     rows.push({
       product_id: productId,
       unit_id: String(pack.id),
@@ -870,7 +870,7 @@ async function syncProductUnitConversions(
       deleted_at: null,
       sort_order: 20,
     });
-  if (box && boxFactor > 0)
+  if (box && String(box.id) !== baseUnitId && boxFactor > 0)
     rows.push({
       product_id: productId,
       unit_id: String(box.id),
