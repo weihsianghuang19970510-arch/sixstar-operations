@@ -14,6 +14,7 @@ import {
 } from "../types/domain";
 import { supabase, supabaseConfigured } from "../lib/supabase";
 import { readJSON, subscribeStorage, writeJSON } from "./storage";
+import { calculatePackagingFactors, selectCostUnitId } from "../lib/productUnitSelection";
 
 const STORES_KEY = "sixstar_operations_stores_v2";
 const PRODUCTS_KEY = "sixstar_operations_products_v4";
@@ -813,22 +814,20 @@ export async function getProducts(includeInactive = false): Promise<Product[]> {
 
 async function resolveUnitId(product: Product): Promise<string | null> {
   if (!supabaseConfigured || !supabase) return product.costUnitId ?? null;
-  if (isUuid(product.costUnitId)) return product.costUnitId!;
   const { data, error } = await supabase
     .from("units")
-    .select("id")
+    .select("id,name,code")
     .is("deleted_at", null)
-    .or(`name.eq.${product.unit},code.eq.${product.unit}`)
-    .limit(1)
-    .maybeSingle();
+    .eq("is_active", true);
   if (error) throw error;
-  return data?.id ? String(data.id) : null;
+  return selectCostUnitId(product, data ?? []);
 }
 
 async function syncProductUnitConversions(
   productId: string,
   product: Product,
   baseUnitId: string,
+  previousBaseUnitId?: string,
 ): Promise<void> {
   if (!supabaseConfigured || !supabase) return;
   const { data: units, error } = await supabase
@@ -843,18 +842,19 @@ async function syncProductUnitConversions(
   );
   const unitsPerBox = n(product.unitsPerBox) ?? 0;
   const unitsPerPack = n(product.unitsPerPack) ?? 0;
-  const portion = n(product.unitsPerServing) ?? 0;
-  const packFactor = portion > 0 ? unitsPerPack / portion : unitsPerPack;
-  const boxFactor =
-    portion > 0
-      ? (unitsPerBox * unitsPerPack) / portion
-      : unitsPerBox * unitsPerPack;
+  const { packFactor, boxFactor } = calculatePackagingFactors({
+    unitsPerBox,
+    unitsPerPack,
+    unitsPerServing: n(product.unitsPerServing) ?? 0,
+    baseIsBox: Boolean(box && String(box.id) === baseUnitId),
+    baseIsPack: Boolean(pack && String(pack.id) === baseUnitId),
+  });
   const rows = [
     {
       product_id: productId,
       unit_id: baseUnitId,
       quantity_in_base_unit: 1,
-      is_default: !box || String(box.id) === baseUnitId,
+      is_default: !box || String(box.id) === baseUnitId || boxFactor <= 0,
       is_active: true,
       deleted_at: null,
       sort_order: 30,
@@ -884,6 +884,23 @@ async function syncProductUnitConversions(
     .from("product_unit_conversions")
     .upsert(rows, { onConflict: "product_id,unit_id" });
   if (conversionError) throw conversionError;
+  const desiredIds = rows.map((row) => row.unit_id);
+  const { data: existing, error: readError } = await supabase
+    .from("product_unit_conversions")
+    .select("unit_id")
+    .eq("product_id", productId)
+    .is("deleted_at", null)
+    .eq("is_active", true);
+  if (readError) throw readError;
+  const managedIds = new Set([baseUnitId, previousBaseUnitId, box?.id, pack?.id].filter(Boolean).map(String));
+  const baseChanged = Boolean(previousBaseUnitId && previousBaseUnitId !== baseUnitId);
+  const staleIds = (existing ?? []).map((row) => String(row.unit_id)).filter((id) => (baseChanged || managedIds.has(id)) && !desiredIds.includes(id));
+  if (staleIds.length) {
+    const { error: staleError } = await supabase.from("product_unit_conversions")
+      .update({ is_active: false, is_default: false })
+      .eq("product_id", productId).in("unit_id", staleIds);
+    if (staleError) throw staleError;
+  }
 }
 
 export async function saveProduct(input: Product): Promise<Product> {
@@ -904,6 +921,13 @@ export async function saveProduct(input: Product): Promise<Product> {
   if (supabaseConfigured && supabase) {
     const baseUnitId = await resolveUnitId(next);
     if (!baseUnitId) throw new Error(`找不到基礎單位「${next.unit}」`);
+    let previousBaseUnitId: string | undefined;
+    if (isUuid(next.id)) {
+      const { data: previous, error: previousError } = await supabase.from("products")
+        .select("base_unit_id").eq("id", next.id).single();
+      if (previousError) throw previousError;
+      previousBaseUnitId = previous?.base_unit_id ? String(previous.base_unit_id) : undefined;
+    }
     const payload = {
       code: next.code,
       name: next.name,
@@ -925,7 +949,7 @@ export async function saveProduct(input: Product): Promise<Product> {
           .single()
       : await supabase.from("products").insert(payload).select("id").single();
     if (result.error) throw result.error;
-    await syncProductUnitConversions(String(result.data.id), next, baseUnitId);
+    await syncProductUnitConversions(String(result.data.id), next, baseUnitId, previousBaseUnitId);
     const list = await getProducts(true);
     const saved = list.find((p) => p.id === String(result.data.id));
     if (!saved) throw new Error("品項已儲存，但無法重新載入");

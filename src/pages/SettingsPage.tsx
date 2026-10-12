@@ -194,14 +194,13 @@ export default function SettingsPage({
   const savedSignatures = useRef({
     settings: "",
     stores: "",
-    products: "",
     suppliers: "",
     accounts: "",
   });
   const [stores, setStores] = useState<Store[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
-  const savingProducts = useRef(new Set<string>());
-  const [savingProductIds, setSavingProductIds] = useState<string[]>([]);
+  const [persistedProducts, setPersistedProducts] = useState<Product[]>([]);
+  const [savingProducts, setSavingProducts] = useState(false);
   const [productSearch, setProductSearch] = useState("");
   const [unitSearch, setUnitSearch] = useState("");
   const [message, setMessage] = useSystemNoticeState();
@@ -227,8 +226,8 @@ export default function SettingsPage({
       const loadedProducts = await getProducts(true);
       const loadedSuppliers = await getAllSuppliers();
       setProducts(loadedProducts);
+      setPersistedProducts(loadedProducts);
       setSuppliers(loadedSuppliers);
-      savedSignatures.current.products = JSON.stringify(loadedProducts);
       savedSignatures.current.suppliers = JSON.stringify(loadedSuppliers);
       try {
         const loadedAccounts = (await getAccounts()).filter(
@@ -300,61 +299,55 @@ export default function SettingsPage({
     }, 850);
     return () => window.clearTimeout(timer);
   }, [stores, managementPermissions.update, setMessage]);
+  const savedProducts = persistedProducts;
+  const changedProducts = products.filter((product) =>
+    product.id.startsWith("product_") ||
+    JSON.stringify(product) !== JSON.stringify(savedProducts.find((saved) => saved.id === product.id)),
+  );
   useEffect(() => {
-    if (userRole !== "super_admin" || !savedSignatures.current.products) return;
-    const savedProducts = JSON.parse(savedSignatures.current.products) as Product[];
-    const changed = products.filter((product) =>
-      !product.id.startsWith("product_") &&
-      product.code.trim() && product.name.trim() &&
-      JSON.stringify(product) !== JSON.stringify(savedProducts.find((saved) => saved.id === product.id)) &&
-      !savingProducts.current.has(product.id),
-    );
-    if (!changed.length) return;
-    const timer = window.setTimeout(async () => {
-      for (const product of changed) {
-        if (savingProducts.current.has(product.id)) continue;
-        savingProducts.current.add(product.id);
-        try {
-          const saved = await saveProduct(product);
-          const baseline = JSON.parse(savedSignatures.current.products) as Product[];
-          savedSignatures.current.products = JSON.stringify(baseline.map((item) => item.id === saved.id ? saved : item));
-          setProducts((current) => current.map((item) =>
-            item.id === saved.id && JSON.stringify(item) === JSON.stringify(product) ? saved : item,
-          ));
-          setMessage("品項變更已自動套用");
-        } catch (e) {
-          setMessage(e instanceof Error ? e.message : "品項自動套用失敗");
-        } finally {
-          savingProducts.current.delete(product.id);
-        }
+    if (!changedProducts.length) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [changedProducts.length]);
+  const saveProductChanges = async () => {
+    if (savingProducts || !changedProducts.length) return;
+    const codes = products.map((product) => product.code.trim().toLowerCase()).filter(Boolean);
+    if (codes.length !== new Set(codes).size) {
+      setMessage("品項代碼重複，請先修改後再儲存");
+      return;
+    }
+    const unitChanges = changedProducts.filter((product) => {
+      const previous = savedProducts.find((saved) => saved.id === product.id);
+      return previous && previous.unit !== product.unit;
+    });
+    if (unitChanges.length && !window.confirm(`即將更改 ${unitChanges.length} 筆品項的成本單位。原有換算將依目前欄位重建，請確認參考成本及包裝換算數字已填妥。確定儲存？`)) return;
+    setSavingProducts(true);
+    let savedCount = 0;
+    const errors: string[] = [];
+    const nextProducts = [...products];
+    const nextBaseline = [...savedProducts];
+    for (const product of changedProducts) {
+      if (!product.code.trim() || !product.name.trim()) {
+        errors.push(`${product.code || "新項目"}：請填寫代碼與名稱`);
+        continue;
       }
-    }, 950);
-    return () => window.clearTimeout(timer);
-  }, [products, userRole, setMessage]);
-  const saveNewProduct = async (product: Product) => {
-    if (!product.code.trim() || !product.name.trim()) {
-      setMessage("請先填寫品項代碼與名稱");
-      return;
+      try {
+        const saved = await saveProduct(product);
+        const rowIndex = nextProducts.findIndex((item) => item.id === product.id);
+        if (rowIndex >= 0) nextProducts[rowIndex] = saved;
+        const oldIndex = nextBaseline.findIndex((item) => item.id === product.id);
+        if (oldIndex >= 0) nextBaseline[oldIndex] = saved;
+        else nextBaseline.push(saved);
+        savedCount += 1;
+      } catch (error) {
+        errors.push(`${product.code || product.name}：${error instanceof Error ? error.message : "儲存失敗"}`);
+      }
     }
-    if (products.some((item) => item.id !== product.id && item.code.trim().toLowerCase() === product.code.trim().toLowerCase())) {
-      setMessage(`品項代碼「${product.code.trim()}」已存在`);
-      return;
-    }
-    if (savingProducts.current.has(product.id)) return;
-    savingProducts.current.add(product.id);
-    setSavingProductIds((current) => [...current, product.id]);
-    try {
-      const saved = await saveProduct(product);
-      const baseline = JSON.parse(savedSignatures.current.products) as Product[];
-      savedSignatures.current.products = JSON.stringify([...baseline, saved]);
-      setProducts((current) => current.map((item) => item.id === product.id ? saved : item));
-      setMessage(`品項「${saved.name}」已儲存`);
-    } catch (e) {
-      setMessage(e instanceof Error ? e.message : "新增品項失敗");
-    } finally {
-      savingProducts.current.delete(product.id);
-      setSavingProductIds((current) => current.filter((id) => id !== product.id));
-    }
+    setPersistedProducts(nextBaseline);
+    setProducts(nextProducts);
+    setSavingProducts(false);
+    setMessage(errors.length ? `已儲存 ${savedCount} 筆；${errors.length} 筆未成功，內容仍保留，可修正後再按儲存：\n${errors.join("\n")}` : `已儲存 ${savedCount} 筆品項變更`);
   };
   useEffect(() => {
     const signature = JSON.stringify(suppliers);
@@ -401,7 +394,7 @@ export default function SettingsPage({
   const updateStore = (id: string, patch: Partial<Store>) =>
     setStores((c) => c.map((s) => (s.id === id ? { ...s, ...patch } : s)));
   const updateProduct = (id: string, patch: Partial<Product>) =>
-    setProducts((c) => c.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+    setProducts((c) => c.map((p) => (p.id === id ? { ...p, ...patch, ...(patch.unit && patch.unit !== p.unit ? { costUnitId: undefined } : {}) } : p)));
   const updateAccount = (id: string, patch: Partial<AccountAdminRow>) =>
     setAccounts((c) => c.map((a) => (a.id === id ? { ...a, ...patch } : a)));
   const updateUnit = (id: string, patch: Partial<UnitDefinition>) =>
@@ -457,19 +450,20 @@ export default function SettingsPage({
     }
   };
   const removeProduct = async (product: Product) => {
+    if (product.id.startsWith("product_")) {
+      setProducts((current) => current.filter((item) => item.id !== product.id));
+      return;
+    }
     if (
       !window.confirm(
         `確定要從資料庫永久刪除品項「${product.name || product.code}」？此動作無法復原。`,
       )
     )
       return;
-    if (product.id.startsWith("product_")) {
-      setProducts(products.filter((p) => p.id !== product.id));
-      return;
-    }
     try {
       await deleteProduct(product.id);
-      await load();
+      setProducts((current) => current.filter((item) => item.id !== product.id));
+      setPersistedProducts((current) => current.filter((item) => item.id !== product.id));
       setMessage("品項已永久刪除");
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "永久刪除失敗");
@@ -574,14 +568,14 @@ export default function SettingsPage({
         title="管理"
         text={
           userRole === "super_admin"
-            ? "營運、外觀、門市、品項、帳號與權限集中維護；所有變更會自動套用。"
+            ? "營運、外觀、門市、品項、帳號與權限集中維護；品項修改後請按「儲存品項變更」。"
             : "依照你的身分顯示可管理的營運設定；所有變更會自動套用。"
         }
       />
 
       <Tabs
         active={tab}
-        onChange={setTab}
+        onChange={(next) => { if (tab === "products" && next !== tab && changedProducts.length && !window.confirm("品項變更尚未儲存，確定離開嗎？")) return; setTab(next); }}
         items={[
           { id: "appearance", label: "外觀" },
           { id: "dashboard", label: "總覽" },
@@ -1968,7 +1962,7 @@ export default function SettingsPage({
 
           <Panel
             title="公司進貨 / 報廢品項成本資料庫"
-            subtitle="箱換算＝每箱包數 × 每包單位數；成本以最右側的成本單位計算。"
+            subtitle="修改後按下方「儲存品項變更」。更換成本單位時，請一併確認參考成本與換算數字。"
           >
             <div className="p-3 pb-0 sm:hidden">
               <input
@@ -1979,7 +1973,7 @@ export default function SettingsPage({
               />
             </div>
             <div className="responsive-data-scroll">
-              <div className="products-editor-content min-w-[1510px] p-3 sm:p-5">
+              <fieldset disabled={savingProducts} className="products-editor-content min-w-[1510px] p-3 sm:p-5">
                 <div className="grid grid-cols-[95px_1.5fr_140px_190px_120px_120px_120px_130px_140px_90px_44px] gap-2 px-2 pb-2 text-[11px] text-zinc-500">
                   <span>代碼</span>
                   <span>品項</span>
@@ -2005,7 +1999,7 @@ export default function SettingsPage({
                     .map((p) => (
                       <div
                         key={p.id}
-                        className="product-editor-row grid grid-cols-[95px_1.5fr_140px_190px_120px_120px_120px_130px_140px_90px_44px] gap-2 rounded-md border border-zinc-800 bg-[#050505] p-2"
+                        className={`product-editor-row grid grid-cols-[95px_1.5fr_140px_190px_120px_120px_120px_130px_140px_90px_44px] gap-2 rounded-md border bg-[#050505] p-2 ${changedProducts.some((item) => item.id === p.id) ? "border-amber-500/60" : "border-zinc-800"}`}
                       >
                         <span className="product-mobile-label">代碼</span>
                         <input
@@ -2139,7 +2133,6 @@ export default function SettingsPage({
                           />
                         </label>
                         <div className="flex gap-1">
-                          {p.id.startsWith("product_") && <button type="button" disabled={savingProductIds.includes(p.id)} onClick={() => void saveNewProduct(p)} className="rounded-md border border-green-500/60 px-2 text-green-400 disabled:opacity-50">{savingProductIds.includes(p.id) ? "儲存中" : "儲存"}</button>}
                           <button
                             aria-label={`刪除品項 ${p.name || p.code || "未命名"}`}
                             onClick={() => void removeProduct(p)}
@@ -2151,15 +2144,11 @@ export default function SettingsPage({
                       </div>
                     ))}
                 </div>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <PrimaryButton
-                    onClick={() => { setProductSearch(""); setProducts((current) => [...current, newProduct()]); }}
-                  >
-                    <Plus size={16} />
-                    新增品項
-                  </PrimaryButton>
-                </div>
-              </div>
+              </fieldset>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800 p-4">
+              <SecondaryButton disabled={savingProducts} onClick={() => { setProductSearch(""); setProducts((current) => [...current, newProduct()]); }}><Plus size={16} />新增品項</SecondaryButton>
+              <div className="flex items-center gap-3"><span className="text-sm text-zinc-400">{changedProducts.length ? `${changedProducts.length} 筆尚未儲存` : "所有品項已儲存"}</span><PrimaryButton disabled={savingProducts || !changedProducts.length} onClick={() => void saveProductChanges()}>{savingProducts ? "儲存中…" : `儲存品項變更${changedProducts.length ? `（${changedProducts.length} 筆）` : ""}`}</PrimaryButton></div>
             </div>
           </Panel>
         </div>
