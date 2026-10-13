@@ -41,7 +41,6 @@ import ExportDataPanel from "../components/ExportDataPanel";
 import {
   DEFAULT_SETTINGS,
   PRODUCT_CATEGORY_LABELS,
-  PURCHASE_CATEGORY_LABELS,
   UNIT_DIMENSION_LABELS,
   USER_ROLE_LABELS,
   createId,
@@ -355,12 +354,20 @@ export default function SettingsPage({
       userRole !== "super_admin" ||
       !savedSignatures.current.suppliers ||
       signature === savedSignatures.current.suppliers ||
-      suppliers.some((s) => !s.name.trim())
+      suppliers.some((s) => {
+        const previous = (JSON.parse(savedSignatures.current.suppliers) as Supplier[]).find((item) => item.id === s.id);
+        return JSON.stringify(previous) !== JSON.stringify(s) && (!s.name.trim() || !s.category);
+      })
     )
       return;
     const timer = window.setTimeout(async () => {
       try {
-        const saved = await Promise.all(suppliers.map(saveSupplier));
+        const previous = JSON.parse(savedSignatures.current.suppliers) as Supplier[];
+        const saved = await Promise.all(suppliers.map((supplier) =>
+          JSON.stringify(previous.find((item) => item.id === supplier.id)) === JSON.stringify(supplier)
+            ? Promise.resolve(supplier)
+            : saveSupplier(supplier)
+        ));
         savedSignatures.current.suppliers = JSON.stringify(saved);
         setSuppliers(saved);
         setMessage("供應商變更已自動套用");
@@ -1703,16 +1710,17 @@ export default function SettingsPage({
           <Panel
             className="xl:col-span-2"
             title="供應商"
-            subtitle="進貨輸入過的供應商會自動記憶；超級管理員可改名、分類、停用或刪除。"
+            subtitle="指定分類、食材成本與啟用狀態；名稱和分類填妥後自動儲存。進貨人員只能選擇該分類已啟用的供應商。"
           >
             <div className="space-y-3 p-5">
               {suppliers.map((supplier) => (
                 <div
                   key={supplier.id}
-                  className="grid gap-3 rounded-md border border-zinc-800 bg-[#050505] p-4 md:grid-cols-[1fr_190px_100px_44px]"
+                  className="grid min-w-0 gap-3 rounded-md border border-zinc-800 bg-[#050505] p-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(140px,200px)_auto_auto_44px] xl:items-center"
                 >
                   <input
-                    className={inputClass}
+                    aria-label="供應商名稱"
+                    className={`${inputClass} min-w-0 w-full`}
                     value={supplier.name}
                     onChange={(e) =>
                       setSuppliers(
@@ -1725,7 +1733,8 @@ export default function SettingsPage({
                     }
                   />
                   <select
-                    className={inputClass}
+                    aria-label="供應商分類"
+                    className={`${inputClass} min-w-0 w-full`}
                     value={supplier.category ?? ""}
                     onChange={(e) =>
                       setSuppliers(
@@ -1735,24 +1744,25 @@ export default function SettingsPage({
                                 ...s,
                                 category: (e.target.value || undefined) as
                                   PurchaseCategory | undefined,
+                                countsAsFoodCost: settings.foodCostCategories.includes(e.target.value),
                               }
                             : s,
                         ),
                       )
                     }
                   >
-                    <option value="">不限分類</option>
-                    {(
-                      Object.keys(
-                        PURCHASE_CATEGORY_LABELS,
-                      ) as PurchaseCategory[]
-                    ).map((c) => (
-                      <option key={c} value={c}>
-                        {PURCHASE_CATEGORY_LABELS[c]}
+                    <option value="">請選擇分類</option>
+                    {settings.purchaseCategoryDefinitions.filter((category) => category.active).map((category) => (
+                      <option key={category.id} value={category.id}>
+                        {category.name}{settings.foodCostCategories.includes(category.id) ? " · 納入食材" : ""}
                       </option>
                     ))}
                   </select>
-                  <label className="flex items-center gap-2 text-sm text-zinc-300">
+                  <label className="flex min-h-11 items-center gap-2 whitespace-nowrap text-sm text-zinc-300">
+                    <input type="checkbox" checked={Boolean(supplier.countsAsFoodCost)} onChange={(e) => setSuppliers(suppliers.map((s) => s.id === supplier.id ? { ...s, countsAsFoodCost: e.target.checked } : s))} />
+                    納入食材
+                  </label>
+                  <label className="flex min-h-11 items-center gap-2 whitespace-nowrap text-sm text-zinc-300">
                     <input
                       type="checkbox"
                       checked={supplier.active}
@@ -1769,8 +1779,10 @@ export default function SettingsPage({
                     啟用
                   </label>
                   <button
+                    type="button"
+                    aria-label={`刪除供應商 ${supplier.name}`}
                     onClick={() => void removeSupplier(supplier)}
-                    className="flex items-center justify-center rounded-md border border-red-500/20 text-red-400 hover:bg-red-500/10"
+                    className="flex min-h-11 min-w-11 items-center justify-center rounded-md border border-red-500/30 px-3 text-red-400 hover:bg-red-500/10"
                   >
                     <Trash2 size={15} />
                   </button>
@@ -1783,7 +1795,9 @@ export default function SettingsPage({
                       ...suppliers,
                       {
                         id: createId("supplier"),
-                        name: "新供應商",
+                        name: "",
+                        category: undefined,
+                        countsAsFoodCost: false,
                         active: true,
                       },
                     ])

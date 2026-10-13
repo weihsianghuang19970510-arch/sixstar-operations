@@ -45,14 +45,15 @@ import {
   type PurchaseCategory,
   type PurchaseRecord,
   type Store,
+  type Supplier,
   type SystemSettings,
 } from "../types/domain";
 
 const blank = (): PurchaseForm => ({
   purchaseDate: todayLocalISO(),
   storeId: "",
-  category: "company",
-  supplierName: "公司",
+  category: "",
+  supplierName: "",
   amount: "",
   productId: "",
   quantity: "",
@@ -70,7 +71,7 @@ export default function PurchasesPage() {
     [stores, setStores] = useState<Store[]>([]),
     [products, setProducts] = useState<Product[]>([]),
     [settings, setSettings] = useState<SystemSettings | null>(null),
-    [suppliers, setSuppliers] = useState<string[]>([]),
+    [suppliers, setSuppliers] = useState<Supplier[]>([]),
     [editingId, setEditingId] = useState<string | null>(null),
     [message, setMessage] = useSystemNoticeState(),
     [search, setSearch] = useState(""),
@@ -92,7 +93,7 @@ export default function PurchasesPage() {
     setStores(s);
     setProducts(p);
     setSettings(set);
-    setSuppliers(sups.map((x) => x.name));
+    setSuppliers(sups);
   };
   useEffect(() => {
     void load();
@@ -129,7 +130,9 @@ export default function PurchasesPage() {
   const formError = (row: PurchaseForm) => {
     if (!row.purchaseDate) return "請選擇日期";
     if (!row.storeId) return "請選擇門市";
-    if (!row.supplierName.trim()) return "請填寫供應商名稱";
+    if (!row.category) return "請先選擇分類";
+    if (!suppliers.some((supplier) => supplier.active && supplier.category === row.category && supplier.name === row.supplierName))
+      return "請選擇此分類已啟用的供應商";
     if (row.category !== "company")
       return Number(row.amount) > 0 ? "" : "請填寫大於 0 的進貨金額";
     if (!row.productId) return "請選擇公司品項";
@@ -164,14 +167,13 @@ export default function PurchasesPage() {
     );
   }, [records, month, storeFilter, categoryFilter, search, stores]);
 
+  const supplierOptions = (category: PurchaseCategory) =>
+    suppliers.filter((supplier) => supplier.active && supplier.category === category);
   const changeCategory = (category: PurchaseCategory) =>
     setForm({
       ...form,
       category,
-      supplierName:
-        category === "company"
-          ? form.supplierName || "公司"
-          : form.supplierName,
+      supplierName: "",
       productId: category === "company" ? form.productId : "",
       quantity: category === "company" ? form.quantity : "",
       purchaseUnitId: category === "company" ? form.purchaseUnitId : "",
@@ -319,6 +321,7 @@ export default function PurchasesPage() {
                       changeCategory(e.target.value as PurchaseCategory)
                     }
                   >
+                    <option value="">請選擇分類</option>
                     {categories.map((c) => (
                       <option key={c} value={c}>
                         {categoryLabel(c)}
@@ -326,21 +329,21 @@ export default function PurchasesPage() {
                     ))}
                   </select>
                 </Field>
-                <Field label="供應商名稱">
-                  <input
+                <Field label="供應商">
+                  <select
                     className={inputClass}
-                    list="supplier-list"
                     value={form.supplierName}
+                    disabled={!form.category}
                     onChange={(e) =>
                       setForm({ ...form, supplierName: e.target.value })
                     }
-                    placeholder="可自由輸入"
-                  />
-                  <datalist id="supplier-list">
-                    {suppliers.map((s) => (
-                      <option key={s} value={s} />
+                  >
+                    <option value="">{form.category ? "請選擇供應商" : "請先選擇分類"}</option>
+                    {supplierOptions(form.category).map((s) => (
+                      <option key={s.id} value={s.name}>{s.name}</option>
                     ))}
-                  </datalist>
+                  </select>
+                  {form.category && !supplierOptions(form.category).length && <span className="text-xs text-amber-300">此分類尚無供應商，請至系統設定新增。</span>}
                 </Field>
 
                 {form.category === "company" ? (
@@ -510,6 +513,7 @@ export default function PurchasesPage() {
                         onChange={(e) =>
                           update({
                             category: e.target.value as PurchaseCategory,
+                            supplierName: "",
                             productId: "",
                             quantity: "",
                             purchaseUnitId: "",
@@ -517,6 +521,7 @@ export default function PurchasesPage() {
                           })
                         }
                       >
+                        <option value="">請選擇分類</option>
                         {categories.map((category) => (
                           <option key={category} value={category}>
                             {categoryLabel(category)}
@@ -524,15 +529,18 @@ export default function PurchasesPage() {
                         ))}
                       </select>
                     </Field>
-                    <Field label="供應商名稱">
-                      <input
+                    <Field label="供應商">
+                      <select
                         className={inputClass}
                         value={row.supplierName}
+                        disabled={!row.category}
                         onChange={(e) =>
                           update({ supplierName: e.target.value })
                         }
-                        placeholder="可自由輸入"
-                      />
+                      >
+                        <option value="">{row.category ? "請選擇供應商" : "請先選擇分類"}</option>
+                        {supplierOptions(row.category).map((supplier) => <option key={supplier.id} value={supplier.name}>{supplier.name}</option>)}
+                      </select>
                     </Field>
                     {row.category === "company" ? (
                       <>
@@ -740,13 +748,13 @@ export default function PurchasesPage() {
             {filtered.length === 0 ? (
               <EmptyState text="目前沒有進貨紀錄" />
             ) : (
-              <table className="w-full min-w-[1080px] text-sm">
+              <table className="w-full min-w-[1180px] table-fixed text-sm">
                 <thead className="bg-[#050505] text-left text-xs text-zinc-500">
                   <tr>
-                    <th className="px-5 py-4">日期</th>
-                    <th className="px-5 py-4">門市</th>
-                    <th className="px-5 py-4">分類</th>
-                    <th className="px-5 py-4">品項 / 供應商</th>
+                    <th className="w-28 px-4 py-4">日期</th>
+                    <th className="w-32 px-4 py-4">門市</th>
+                    <th className="w-28 px-4 py-4">分類</th>
+                    <th className="w-72 px-4 py-4">品項 / 供應商</th>
                     <th className="px-5 py-4 text-right">進貨數量</th>
                     <th className="px-5 py-4 text-right">換算後</th>
                     <th className="px-5 py-4 text-right">金額</th>
@@ -760,19 +768,19 @@ export default function PurchasesPage() {
                       key={r.id}
                       className="border-t border-zinc-800 hover:bg-white/[0.02]"
                     >
-                      <td className="px-5 py-4 text-zinc-300">
+                      <td className="whitespace-nowrap px-4 py-4 text-zinc-300">
                         {r.purchaseDate}
                       </td>
-                      <td className="px-5 py-4 text-zinc-200">
+                      <td className="whitespace-nowrap px-4 py-4 text-zinc-200">
                         {storeName(r.storeId)}
                       </td>
-                      <td className="px-5 py-4">
+                      <td className="whitespace-nowrap px-4 py-4">
                         <span className="inline-flex items-center gap-2 text-zinc-300">
                           <PackagePlus size={14} className="text-white" />
                           {categoryLabel(r.category)}
                         </span>
                       </td>
-                      <td className="px-5 py-4 text-zinc-200">
+                      <td className="break-words px-4 py-4 text-zinc-200">
                         {r.productName ? (
                           <>
                             <div>

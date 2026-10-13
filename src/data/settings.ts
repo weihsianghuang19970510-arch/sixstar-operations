@@ -359,7 +359,7 @@ async function loadDbPurchaseCategories() {
   if (!supabaseConfigured || !supabase) return [];
   const { data, error } = await supabase
     .from("purchase_categories")
-    .select("code,name,is_active")
+    .select("code,name,is_active,counts_as_food_cost")
     .is("deleted_at", null)
     .order("sort_order");
   if (error) throw error;
@@ -367,6 +367,7 @@ async function loadDbPurchaseCategories() {
     id: String(row.code),
     name: String(row.name),
     active: Boolean(row.is_active),
+    countsAsFoodCost: Boolean(row.counts_as_food_cost),
   }));
 }
 
@@ -397,8 +398,10 @@ export async function getSettings(): Promise<SystemSettings> {
       }));
     if (variableCategories.length)
       merged.variableCostCategories = variableCategories;
-    if (purchaseCategories.length)
+    if (purchaseCategories.length) {
       merged.purchaseCategoryDefinitions = purchaseCategories;
+      merged.foodCostCategories = purchaseCategories.filter((category) => category.countsAsFoodCost).map((category) => category.id);
+    }
     return merged;
   }
   return mergedSettings(readJSON<Partial<SystemSettings>>(SETTINGS_KEY, {}));
@@ -594,6 +597,7 @@ async function syncPurchaseCategories(settings: SystemSettings) {
         .update({
           name: item.name.trim(),
           is_active: item.active,
+          counts_as_food_cost: settings.foodCostCategories.includes(item.id),
           sort_order: sort,
         })
         .eq("id", found.id);
@@ -605,6 +609,7 @@ async function syncPurchaseCategories(settings: SystemSettings) {
           code: item.id,
           name: item.name.trim(),
           is_active: item.active,
+          counts_as_food_cost: settings.foodCostCategories.includes(item.id),
           is_system: false,
           sort_order: sort,
         });

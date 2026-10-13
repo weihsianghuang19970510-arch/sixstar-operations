@@ -8,8 +8,13 @@ type ExportOptions = {
   start: string
   end: string
   storeLabel: string
+  storeNames?: string[]
   foodCostCategoryLabels: string[]
+  foodCostSuppliers?: Array<{ name: string; category: string; include: boolean }>
   wasteRatioBasis: "revenue" | "food_cost"
+  allRevenue?: number
+  allHours?: number
+  allPeople?: number
 }
 
 type ChartDatum = { label: string; value: number }
@@ -181,6 +186,7 @@ function horizontalBarChart(title: string, data: ChartDatum[], limit = 7) {
   if (!rows.length) return emptyChart(title)
   const { canvas, ctx } = canvasBase(title)
   const max = Math.max(...rows.map((item) => item.value), 1)
+  const total = data.reduce((sum, item) => sum + Math.max(0, item.value), 0)
   rows.forEach((item, index) => {
     const y = 115 + index * 43
     const width = 520 * item.value / max
@@ -189,7 +195,7 @@ function horizontalBarChart(title: string, data: ChartDatum[], limit = 7) {
     ctx.fillStyle = "#27272A"; ctx.font = "17px Arial"; ctx.textAlign = "right"
     const label = item.label.length > 14 ? `${item.label.slice(0, 13)}…` : item.label
     ctx.fillText(label, 300, y + 17)
-    ctx.textAlign = "left"; ctx.fillText(currency(item.value), 855, y + 17)
+    ctx.textAlign = "left"; ctx.font = "15px Arial"; ctx.fillText(`${compact(item.value)}  ${total ? (item.value / total * 100).toFixed(1) : "0.0"}%`, 850, y + 17)
   })
   return canvas.toDataURL("image/png")
 }
@@ -217,23 +223,40 @@ function addDetailSheet(workbook: ExcelJS.Workbook, source: WorkbookSheet, index
   sheet.getCell("A1").font = { name: "Arial", size: 16, bold: true, color: { argb: "FF18181B" } }
   sheet.getCell("A2").value = `${options.start} 至 ${options.end}｜${options.storeLabel}｜依帳號權限匯出`
   sheet.getCell("A2").font = { name: "Arial", size: 9, italic: true, color: { argb: "FF71717A" } }
-  const safeRows = source.rows.map((row) => source.headers.map((_, col) => row[col] ?? ""))
+  const measure = source.name === "營業紀錄" ? "收入合計" : source.name === "報廢紀錄" ? "報廢金額" : source.name === "固定成本" ? "合計" : source.name === "排班紀錄" ? "工時" : source.name === "人事成本" ? "人事成本" : source.name === "人員名單" ? "" : "金額"
+  const measureIndex = source.headers.indexOf(measure)
+  const storeIndex = source.headers.indexOf("門市")
+  const totals = new Map<string, number>()
+  if (measureIndex >= 0) source.rows.forEach((row) => {
+    const key = storeIndex < 0 ? "全部" : String(row[storeIndex])
+    totals.set(key, (totals.get(key) ?? 0) + numberAt(row, measureIndex))
+  })
+  const percentHeader = measureIndex >= 0 ? `占同店${measure} %` : ""
+  const displayHeaders = percentHeader ? [...source.headers, percentHeader] : source.headers
+  const safeRows = source.rows.map((row) => {
+    const values = source.headers.map((_, col) => row[col] ?? "")
+    if (!percentHeader) return values
+    const key = storeIndex < 0 ? "全部" : String(row[storeIndex])
+    const denominator = totals.get(key) ?? 0
+    return [...values, denominator > 0 ? numberAt(row, measureIndex) / denominator : ""]
+  })
   const table = sheet.addTable({
     name: `ExportTable${index + 1}`,
     ref: "A4",
     headerRow: true,
     totalsRow: false,
     style: { theme: "TableStyleLight1", showRowStripes: false },
-    columns: source.headers.map((name) => ({ name })),
+    columns: displayHeaders.map((name) => ({ name })),
     rows: safeRows,
   })
   table.commit()
-  source.headers.forEach((header, colIndex) => {
+  displayHeaders.forEach((header, colIndex) => {
     const column = sheet.getColumn(colIndex + 1)
     column.width = detailColumnWidth(header)
     column.alignment = { vertical: "middle", horizontal: MONEY_HEADERS.has(header) ? "right" : "left", wrapText: ["備註", "其他說明", "支出內容", "品項", "支援門市"].includes(header) }
     if (MONEY_HEADERS.has(header)) column.numFmt = '"$"#,##0.00;[Red]("$"#,##0.00);-'
     if (["數量", "換算後數量", "工時", "成本倍數"].includes(header)) column.numFmt = "#,##0.00"
+    if (header === percentHeader) { column.numFmt = "0.0%"; column.width = 18 }
   })
   sheet.getRow(4).height = 26
   sheet.getRow(4).font = { name: "Arial", size: 10, bold: true, color: { argb: "FFFFFFFF" } }
@@ -243,14 +266,14 @@ function addDetailSheet(workbook: ExcelJS.Workbook, source: WorkbookSheet, index
     row.height = 24
     row.eachCell((cell) => { cell.font = { name: "Arial", size: 10, color: { argb: "FF27272A" } }; cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: rowIndex % 2 ? "FFFFFFFF" : "FFF4F4F5" } } })
   }
-  sheet.pageSetup = { orientation: source.headers.length > 8 ? "landscape" : "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 }
-  sheet.autoFilter = { from: { row: 4, column: 1 }, to: { row: Math.max(4, source.rows.length + 4), column: source.headers.length } }
+  sheet.pageSetup = { orientation: displayHeaders.length > 8 ? "landscape" : "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 }
 }
 
-function card(sheet: ExcelJS.Worksheet, startCol: number, startRow: number, label: string, value: string | number, format?: string) {
+function card(sheet: ExcelJS.Worksheet, startCol: number, startRow: number, label: string, value: string | number, format?: string, share?: number | string, shareLabel = "占營收") {
   const endCol = startCol + 2
   sheet.mergeCells(startRow, startCol, startRow, endCol)
-  sheet.mergeCells(startRow + 1, startCol, startRow + 2, endCol)
+  sheet.mergeCells(startRow + 1, startCol, startRow + 1, endCol)
+  sheet.mergeCells(startRow + 2, startCol, startRow + 2, endCol)
   const labelCell = sheet.getCell(startRow, startCol)
   labelCell.value = label
   labelCell.font = { name: "Arial", size: 9, bold: true, color: { argb: "FFFFFFFF" } }
@@ -262,13 +285,20 @@ function card(sheet: ExcelJS.Worksheet, startCol: number, startRow: number, labe
   valueCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF4F4F5" } }
   valueCell.alignment = { horizontal: "center", vertical: "middle" }
   if (format && typeof value === "number") valueCell.numFmt = format
+  const shareCell = sheet.getCell(startRow + 2, startCol)
+  shareCell.value = share ?? ""
+  shareCell.font = { name: "Arial", size: 9, color: { argb: "FF52525B" } }
+  shareCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF4F4F5" } }
+  shareCell.alignment = { horizontal: "center", vertical: "middle" }
+  if (typeof share === "number") shareCell.numFmt = `0.0% "${shareLabel}"`
   for (let row = startRow; row <= startRow + 2; row++) for (let col = startCol; col <= endCol; col++) {
     sheet.getCell(row, col).border = { bottom: { style: "thin", color: { argb: "FFD4D4D8" } }, left: col === startCol ? { style: "thin", color: { argb: "FFD4D4D8" } } : undefined, right: col === endCol ? { style: "thin", color: { argb: "FFD4D4D8" } } : undefined }
   }
 }
 
-function addSummarySheet(workbook: ExcelJS.Workbook, sheets: WorkbookSheet[], options: ExportOptions) {
-  const sheet = workbook.addWorksheet("管理摘要", { views: [{ state: "frozen", ySplit: 3, showGridLines: false }] })
+function addSummarySheet(workbook: ExcelJS.Workbook, sheets: WorkbookSheet[], options: ExportOptions, sheetName: string) {
+  const sheet = workbook.addWorksheet(sheetName, { views: [{ state: "frozen", ySplit: 3, showGridLines: false }] })
+  sheet.properties.tabColor = { argb: sheetName === "全部門市" ? "FF18181B" : "FF15803D" }
   for (let col = 1; col <= 12; col++) sheet.getColumn(col).width = 14
   sheet.properties.defaultRowHeight = 20
   sheet.mergeCells("A1:L1")
@@ -297,8 +327,15 @@ function addSummarySheet(workbook: ExcelJS.Workbook, sheets: WorkbookSheet[], op
   const electronic = sumColumn(business, "電子支付")
   const delivery = sumColumn(business, "外送平台")
   const purchaseCost = sumColumn(purchases, "金額")
-  const foodCost = sumWhere(purchases, "分類", options.foodCostCategoryLabels, "金額")
-  const wasteCost = sumColumn(waste, "報廢金額")
+  const foodCost = purchases?.rows.reduce((sum, row) => {
+    if (columnIndex(purchases, "食材成本") >= 0)
+      return sum + (String(row[columnIndex(purchases, "食材成本")]) === "是" ? numberAt(row, columnIndex(purchases, "金額")) : 0)
+    const category = String(row[columnIndex(purchases, "分類")] ?? "")
+    const supplier = String(row[columnIndex(purchases, "供應商")] ?? "")
+    const override = options.foodCostSuppliers?.find((item) => item.name === supplier && item.category === category)
+    return sum + ((override ? override.include : options.foodCostCategoryLabels.includes(category)) ? numberAt(row, columnIndex(purchases, "金額")) : 0)
+  }, 0) ?? 0
+  const wasteCost = sumWhere(waste, "用途", ["報廢"], "報廢金額")
   const fixedCost = proratedFixedCost(fixed, options.start, options.end)
   const variableCost = sumColumn(variable, "金額")
   const laborCost = sumColumn(labor, "人事成本")
@@ -308,25 +345,26 @@ function addSummarySheet(workbook: ExcelJS.Workbook, sheets: WorkbookSheet[], op
   const hours = sumColumn(schedule, "工時")
   const money = '"$"#,##0;[Red]("$"#,##0);-'
   const pct = "0.0%"
-  const metrics: Array<[string, string | number, string?]> = [
-    ["營業收入", business ? revenue : "—", money],
-    ["平均日營收", business && days ? revenue / days : "—", money],
-    ["已匯出成本合計", purchases || fixed || variable || labor ? totalCost : "—", money],
-    ["營運餘額（已匯出項目）", business && (purchases || fixed || variable || labor) ? balance : "—", money],
+  const shareOfRevenue = (amount: number) => business && revenue > 0 ? amount / revenue : "—"
+  const metrics: Array<[string, string | number, string?, (number | string)?, string?]> = [
+    ["營業收入", business ? revenue : "—", money, options.allRevenue ? revenue / options.allRevenue : "—", "占全部門市"],
+    ["平均日營收", business && days ? revenue / days : "—", money, business && days ? 1 / days : "—", "占期間營收"],
+    ["已匯出成本合計", purchases || fixed || variable || labor ? totalCost : "—", money, shareOfRevenue(totalCost)],
+    ["營運餘額（已匯出項目）", business && (purchases || fixed || variable || labor) ? balance : "—", money, shareOfRevenue(balance)],
     ["食材成本率", business && revenue && purchases ? foodCost / revenue : "—", pct],
     [options.wasteRatioBasis === "food_cost" ? "報廢率（占食材成本）" : "報廢率（占營收）", business && waste && (options.wasteRatioBasis === "food_cost" ? foodCost > 0 : revenue > 0) ? wasteCost / (options.wasteRatioBasis === "food_cost" ? foodCost : revenue) : "—", pct],
     ["外送收入占比", business && revenue ? delivery / revenue : "—", pct],
     ["電子支付占比", business && revenue ? electronic / revenue : "—", pct],
-    ["進貨成本", purchases ? purchaseCost : "—", money],
-    ["期間固定成本（分攤）", fixed ? fixedCost : "—", money],
-    ["實際人事成本", labor ? laborCost : "—", money],
-    ["變動成本", variable ? variableCost : "—", money],
-    ["排班總工時", schedule ? hours : "—", "#,##0.0\" 小時\""],
-    ["人員筆數", people ? people.rows.length : "—", "#,##0\" 人\""],
-    ["報廢金額", waste ? wasteCost : "—", money],
-    ["外送平台收入", business ? delivery : "—", money],
+    ["進貨成本", purchases ? purchaseCost : "—", money, shareOfRevenue(purchaseCost)],
+    ["期間固定成本（分攤）", fixed ? fixedCost : "—", money, shareOfRevenue(fixedCost)],
+    ["實際人事成本", labor ? laborCost : "—", money, shareOfRevenue(laborCost)],
+    ["變動成本", variable ? variableCost : "—", money, shareOfRevenue(variableCost)],
+    ["排班總工時", schedule ? hours : "—", "#,##0.0\" 小時\"", options.allHours ? hours / options.allHours : "—", "占全部門市"],
+    ["人員筆數", people ? people.rows.length : "—", "#,##0\" 人\"", options.allPeople && people ? people.rows.length / options.allPeople : "—", "占全部門市"],
+    ["報廢金額", waste ? wasteCost : "—", money, shareOfRevenue(wasteCost)],
+    ["外送平台收入", business ? delivery : "—", money, shareOfRevenue(delivery)],
   ]
-  metrics.forEach(([label, value, format], index) => card(sheet, index % 4 * 3 + 1, 4 + Math.floor(index / 4) * 4, label, value, format))
+  metrics.forEach(([label, value, format, share, shareLabel], index) => card(sheet, index % 4 * 3 + 1, 4 + Math.floor(index / 4) * 4, label, value, format, share, shareLabel))
 
   const daily = dailyRevenueData(business)
   const revenueMix: ChartDatum[] = [{ label: "現金", value: cash }, { label: "電子支付", value: electronic }, { label: "外送平台", value: delivery }]
@@ -343,7 +381,7 @@ function addSummarySheet(workbook: ExcelJS.Workbook, sheets: WorkbookSheet[], op
     horizontalBarChart("報廢品項排行", wasteItems),
   ]
   ;[[0, 21], [6, 21], [0, 39], [6, 39], [0, 57], [6, 57]].forEach(([col, row], index) => addChart(workbook, sheet, charts[index], col, row))
-  sheet.getCell("A76").value = "說明：圖表為匯出當下的資料快照；固定成本按所選日期占當月天數分攤。成本與營運餘額僅計入本次有權限且選取的項目，不等於完整淨利。"
+  sheet.getCell("A76").value = "切換門市：點選下方同名工作表分頁，該頁數字與圖表均已依門市計算。明細保留全部可匯出門市，並可用表格篩選。固定成本按期間天數分攤；成本與營運餘額僅計入本次選取的項目。"
   sheet.mergeCells("A76:L78")
   sheet.getCell("A76").font = { name: "Arial", size: 10, color: { argb: "FF64748B" } }
   sheet.getCell("A76").alignment = { wrapText: true, vertical: "middle" }
@@ -355,7 +393,32 @@ export async function buildManagementWorkbook(sheets: WorkbookSheet[], options: 
   const workbook = new ExcelJSRuntime.Workbook()
   workbook.creator = "六星便當營運管理"
   workbook.created = new Date()
-  addSummarySheet(workbook, sheets, options)
+  const storeLabels = [...new Set((options.storeNames ?? []).filter(Boolean))]
+  const reportOptions = { ...options, allRevenue: sumColumn(byName(sheets, "營業紀錄"), "收入合計"), allHours: sumColumn(byName(sheets, "排班紀錄"), "工時"), allPeople: byName(sheets, "人員名單")?.rows.length ?? 0 }
+  const selected = options.storeLabel === "所有可查看門市" ? "全部門市" : options.storeLabel
+  const labels = [selected, ...storeLabels, "全部門市"].filter((label, index, all) => all.indexOf(label) === index)
+  const dashboardTabs: Array<{ label: string; name: string }> = []
+  labels.forEach((label, index) => {
+    const scoped = label === "全部門市" ? sheets : sheets.map((source) => {
+      const storeColumn = source.headers.indexOf("門市") >= 0 ? source.headers.indexOf("門市") : source.headers.indexOf("主要門市")
+      return storeColumn < 0 ? source : { ...source, rows: source.rows.filter((row) => String(row[storeColumn]) === label) }
+    })
+    const name = label === "全部門市" ? "全部門市" : `門市_${label}`.replace(/[\\/*?:]/g, "_").replaceAll("[", "_").replaceAll("]", "_").slice(0, 31)
+    const sheetName = name || `門市_${index + 1}`
+    dashboardTabs.push({ label, name: sheetName })
+    addSummarySheet(workbook, scoped, { ...reportOptions, storeLabel: label }, sheetName)
+  })
+  dashboardTabs.forEach(({ name }) => {
+    const sheet = workbook.getWorksheet(name)!
+    sheet.getRow(3).height = 27
+    dashboardTabs.slice(0, 12).forEach(({ label, name: target }, index) => {
+      const cell = sheet.getCell(3, index + 1)
+      cell.value = { text: label, hyperlink: `#'${target.replaceAll("'", "''")}'!A1`, tooltip: `查看 ${label} 的數字與圖表` }
+      cell.font = { name: "Arial", size: 10, bold: target === name, color: { argb: target === name ? "FF18181B" : "FF15803D" }, underline: target !== name }
+      cell.alignment = { horizontal: "center", vertical: "middle" }
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: target === name ? "FFE4E4E7" : "FFF4F4F5" } }
+    })
+  })
   sheets.forEach((sheet, index) => addDetailSheet(workbook, sheet, index, options))
   return workbook
 }
@@ -363,5 +426,10 @@ export async function buildManagementWorkbook(sheets: WorkbookSheet[], options: 
 export async function downloadManagementWorkbook(sheets: WorkbookSheet[], options: ExportOptions) {
   const workbook = await buildManagementWorkbook(sheets, options)
   const buffer = await workbook.xlsx.writeBuffer()
+  const { default: ExcelJSRuntime } = await import("exceljs")
+  const verified = new ExcelJSRuntime.Workbook()
+  await verified.xlsx.load(buffer)
+  if (verified.worksheets.length !== workbook.worksheets.length || verified.getWorksheet(workbook.worksheets[0].name)?.name !== workbook.worksheets[0].name)
+    throw new Error("Excel 工作簿驗證失敗，檔案未下載。")
   downloadExcel(`六星營運報表_${options.start}_${options.end}.xlsx`, buffer)
 }

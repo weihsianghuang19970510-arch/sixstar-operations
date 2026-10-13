@@ -144,59 +144,30 @@ export async function getPurchases(range?: {
     );
 }
 
-async function rememberSupplier(
+async function resolveSupplier(
   name: string,
   category: PurchaseCategory,
 ): Promise<string | undefined> {
   const cleaned = name.trim();
-  if (!cleaned) return undefined;
+  if (!cleaned) throw new Error("請先選擇供應商");
   if (supabaseConfigured && supabase) {
     const category_id = await categoryId(category);
     const { data: existing, error: checkError } = await supabase
       .from("suppliers")
-      .select("id")
+      .select("id,default_category_id,is_active")
       .eq("name", cleaned)
       .is("deleted_at", null)
       .maybeSingle();
     if (checkError) throw checkError;
-    if (existing?.id) {
-      const { error } = await supabase
-        .from("suppliers")
-        .update({ default_category_id: category_id, is_active: true })
-        .eq("id", existing.id);
-      if (error) throw error;
-      return String(existing.id);
-    }
-    const { data, error } = await supabase
-      .from("suppliers")
-      .insert({
-        name: cleaned,
-        default_category_id: category_id,
-        is_active: true,
-      })
-      .select("id")
-      .single();
-    if (error) throw error;
-    return String(data.id);
+    if (!existing?.id || !existing.is_active || existing.default_category_id !== category_id)
+      throw new Error("供應商不屬於所選分類，請到系統設定維護供應商");
+    return String(existing.id);
   }
   const list = readJSON<Supplier[]>(SUPPLIER_KEY, []),
     existing = list.find((s) => s.name.toLowerCase() === cleaned.toLowerCase());
-  if (existing) {
-    existing.name = cleaned;
-    existing.category = category;
-    existing.active = true;
-    writeJSON(SUPPLIER_KEY, list);
-    return existing.id;
-  }
-  const created = {
-    id: createId("supplier"),
-    name: cleaned,
-    category,
-    active: true,
-  };
-  list.push(created);
-  writeJSON(SUPPLIER_KEY, list);
-  return created.id;
+  if (!existing?.active || existing.category !== category)
+    throw new Error("供應商不屬於所選分類，請到系統設定維護供應商");
+  return existing.id;
 }
 
 async function supplierRows(includeInactive: boolean): Promise<Supplier[]> {
@@ -205,7 +176,7 @@ async function supplierRows(includeInactive: boolean): Promise<Supplier[]> {
     loadCategoryRows(),
     supabase
       .from("suppliers")
-      .select("id,name,default_category_id,is_active")
+      .select("id,name,default_category_id,is_active,counts_as_food_cost")
       .is("deleted_at", null)
       .order("sort_order")
       .order("name"),
@@ -226,6 +197,7 @@ async function supplierRows(includeInactive: boolean): Promise<Supplier[]> {
         ? map.get(String(r.default_category_id))
         : undefined,
       active: Boolean(r.is_active),
+      countsAsFoodCost: Boolean(r.counts_as_food_cost),
     }));
 }
 
@@ -250,7 +222,7 @@ type BuiltPurchase = {
 
 async function materialize(form: PurchaseForm): Promise<BuiltPurchase> {
   if (!form.purchaseDate || !form.storeId) throw new Error("請選擇日期與門市");
-  if (!form.supplierName.trim()) throw new Error("請填寫供應商名稱");
+  await resolveSupplier(form.supplierName, form.category);
 
   if (form.category === "company") {
     if (!form.productId) throw new Error("公司進貨請選擇品項");
@@ -296,7 +268,7 @@ async function materialize(form: PurchaseForm): Promise<BuiltPurchase> {
 async function dbPayload(form: PurchaseForm, built: BuiltPurchase) {
   const [category_id, supplier_id] = await Promise.all([
     categoryId(form.category),
-    rememberSupplier(form.supplierName, form.category),
+    resolveSupplier(form.supplierName, form.category),
   ]);
   return {
     purchase_date: form.purchaseDate,
@@ -358,7 +330,6 @@ export async function createPurchase(
   const list = readLocalPurchases();
   list.push(record);
   writeJSON(KEY, list, EVENT);
-  await rememberSupplier(record.supplierName, record.category);
   return record;
 }
 
@@ -438,7 +409,6 @@ export async function updatePurchase(
   };
   list[i] = updated;
   writeJSON(KEY, list, EVENT);
-  await rememberSupplier(updated.supplierName, updated.category);
   return updated;
 }
 
@@ -487,6 +457,7 @@ export async function getAllSuppliers(): Promise<Supplier[]> {
 export async function saveSupplier(input: Supplier): Promise<Supplier> {
   const next = { ...input, name: input.name.trim() };
   if (!next.name) throw new Error("供應商名稱不可空白");
+  if (!next.category) throw new Error("請為供應商指定分類");
   if (supabaseConfigured && supabase) {
     const default_category_id = next.category
       ? await categoryId(next.category)
@@ -495,18 +466,19 @@ export async function saveSupplier(input: Supplier): Promise<Supplier> {
       name: next.name,
       default_category_id,
       is_active: next.active,
+      counts_as_food_cost: Boolean(next.countsAsFoodCost),
     };
     const result = UUID_RE.test(next.id)
       ? await supabase
           .from("suppliers")
           .update(payload)
           .eq("id", next.id)
-          .select("id,name,default_category_id,is_active")
+          .select("id,name,default_category_id,is_active,counts_as_food_cost")
           .single()
       : await supabase
           .from("suppliers")
           .insert(payload)
-          .select("id,name,default_category_id,is_active")
+          .select("id,name,default_category_id,is_active,counts_as_food_cost")
           .single();
     if (result.error) throw result.error;
     return {
@@ -514,6 +486,7 @@ export async function saveSupplier(input: Supplier): Promise<Supplier> {
       name: String(result.data.name),
       category: next.category,
       active: Boolean(result.data.is_active),
+      countsAsFoodCost: Boolean(result.data.counts_as_food_cost),
     };
   }
   const local = { ...next, id: next.id || createId("supplier") };

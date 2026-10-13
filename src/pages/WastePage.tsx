@@ -35,6 +35,7 @@ const blank = (): WasteForm => ({
   storeId: "",
   productId: "",
   quantity: "",
+  reason: "報廢",
   note: "",
 });
 export default function WastePage() {
@@ -113,6 +114,7 @@ export default function WastePage() {
         storeId: r.storeId,
         productId: r.productId,
         quantity: String(r.quantity),
+        reason: r.reason ?? "報廢",
         note: r.note,
       },
     ]);
@@ -232,6 +234,13 @@ export default function WastePage() {
                           ))}
                         </select>
                       </Field>
+                      <Field label="用途">
+                        <select className={inputClass} value={row.reason} onChange={(e) => patchForm(index, { reason: e.target.value as WasteForm["reason"] })}>
+                          <option value="報廢">報廢</option>
+                          <option value="員工餐">員工餐</option>
+                          <option value="檢體">檢體</option>
+                        </select>
+                      </Field>
                       <Field
                         label={`數量${product ? `（${product.unit}）` : ""}`}
                       >
@@ -332,7 +341,7 @@ export default function WastePage() {
       ) : (
         <Panel
           className="mt-5"
-          title={`報廢合計 ${formatMoney(totalAmount)}｜數量 ${totalQuantity.toLocaleString()}`}
+          title={`用途成本合計 ${formatMoney(totalAmount)}｜數量 ${totalQuantity.toLocaleString()}`}
         >
           <div className="grid gap-3 border-b border-zinc-800 p-5 md:grid-cols-2">
             <input
@@ -364,6 +373,7 @@ export default function WastePage() {
                     <th className="px-5 py-4">日期</th>
                     <th className="px-5 py-4">門市</th>
                     <th className="px-5 py-4">品項</th>
+                    <th className="px-5 py-4">用途</th>
                     <th className="px-5 py-4 text-right">數量</th>
                     <th className="px-5 py-4 text-right">成本快照</th>
                     <th className="px-5 py-4 text-right">報廢金額</th>
@@ -377,6 +387,7 @@ export default function WastePage() {
                       <td className="px-5 py-4">{r.wasteDate}</td>
                       <td className="px-5 py-4">{storeName(r.storeId)}</td>
                       <td className="px-5 py-4">{r.productName}</td>
+                      <td className="px-5 py-4">{r.reason ?? "報廢"}</td>
                       <td className="px-5 py-4 text-right">
                         {r.quantity} {r.unit}
                       </td>

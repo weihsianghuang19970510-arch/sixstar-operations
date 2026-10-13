@@ -184,6 +184,7 @@ export interface Supplier {
   name: string
   category?: PurchaseCategory
   active: boolean
+  countsAsFoodCost?: boolean
 }
 
 export type ProductCategory = "main" | "side" | "ingredient" | "packaging" | "other"
@@ -244,6 +245,7 @@ export interface WasteRecord {
   unit: string
   unitCost: number
   totalCost: number
+  reason?: "報廢" | "員工餐" | "檢體"
   note: string
   createdAt: ISODateTime
   updatedAt: ISODateTime

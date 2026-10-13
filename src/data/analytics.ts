@@ -1,7 +1,7 @@
 import { type AnalyticsSummary, type DateRange, type Store, type StoreOperatingSummary, type SystemSettings, type TrendPoint, daysInMonth } from "../types/domain"
 import { getBusinessRecords } from "./businessRecords"
 import { getFixedCosts, totalFixedCost } from "./fixedCosts"
-import { getPurchases } from "./purchases"
+import { getAllSuppliers, getPurchases } from "./purchases"
 import { getSettings, getStores } from "./settings"
 import { getVariableCosts } from "./variableCosts"
 import { getWasteRecords } from "./waste"
@@ -17,6 +17,7 @@ function fixedCostProration(month:string,amount:number,r:DateRange){const[y,mn]=
 type Snapshot={
   business:Awaited<ReturnType<typeof getBusinessRecords>>
   purchases:Awaited<ReturnType<typeof getPurchases>>
+  suppliers:Awaited<ReturnType<typeof getAllSuppliers>>
   waste:Awaited<ReturnType<typeof getWasteRecords>>
   fixedCosts:Awaited<ReturnType<typeof getFixedCosts>>
   laborRows:LaborCostRow[]
@@ -25,24 +26,26 @@ type Snapshot={
 }
 
 async function loadSnapshot(range:DateRange):Promise<Snapshot>{
-  const[business,purchases,waste,fixedCosts,laborRows,settings,variableCosts]=await Promise.all([
+  const[business,purchases,waste,fixedCosts,laborRows,settings,variableCosts,suppliers]=await Promise.all([
     getBusinessRecords(range),getPurchases(range),getWasteRecords(range),getFixedCosts(range),
-    getLaborCostRows(range.start,range.end),getSettings(),getVariableCosts(range),
+    getLaborCostRows(range.start,range.end),getSettings(),getVariableCosts(range),getAllSuppliers(),
   ])
-  return{business,purchases,waste,fixedCosts,laborRows,settings,variableCosts}
+  return{business,purchases,waste,fixedCosts,laborRows,settings,variableCosts,suppliers}
 }
 
 function calculateFromSnapshot(snapshot:Snapshot,range:DateRange,storeIds:string[]=[]):AnalyticsSummary{
-  const{business,purchases,waste,fixedCosts,laborRows,settings,variableCosts}=snapshot
+  const{business,purchases,waste,fixedCosts,laborRows,settings,variableCosts,suppliers}=snapshot
   const selected=(id:string|undefined)=>storeIds.length===0||!!id&&storeIds.includes(id)
   const activeBusiness=business.filter(r=>inRange(r.businessDate,range)&&selected(r.storeId))
   const businessDayKeys=new Set(activeBusiness.map(r=>`${r.businessDate}:${r.storeId}`))
   const revenue=activeBusiness.reduce((s,r)=>s+r.cashAmount+r.electronicPaymentAmount+(r.deliveryPlatformAmount??0),0)
-  const p=purchases.filter(r=>inRange(r.purchaseDate,range)&&selected(r.storeId)),purchaseTotal=p.reduce((s,r)=>s+r.amount,0),foodCost=p.filter(r=>r.category!=="packaging"&&settings.foodCostCategories.includes(r.category)).reduce((s,r)=>s+r.amount,0),packagingCost=p.filter(r=>r.category==="packaging").reduce((s,r)=>s+r.amount,0),otherPurchases=Math.max(0,purchaseTotal-foodCost-packagingCost)
+  const p=purchases.filter(r=>inRange(r.purchaseDate,range)&&selected(r.storeId))
+  const isFood=(r:(typeof p)[number])=>suppliers.find(s=>s.name===r.supplierName&&s.category===r.category)?.countsAsFoodCost??settings.foodCostCategories.includes(r.category)
+  const purchaseTotal=p.reduce((s,r)=>s+r.amount,0),foodCost=p.filter(isFood).reduce((s,r)=>s+r.amount,0),packagingCost=p.filter(r=>r.category==="packaging"&&!isFood(r)).reduce((s,r)=>s+r.amount,0),otherPurchases=Math.max(0,purchaseTotal-foodCost-packagingCost)
   const fixedCost=fixedCosts.filter(r=>selected(r.storeId)).reduce((s,r)=>s+fixedCostProration(r.month,totalFixedCost(r),range),0)
   const laborCost=laborRows.filter(r=>inRange(r.costDate,range)&&selected(r.storeId)&&businessDayKeys.has(`${r.costDate}:${r.storeId}`)).reduce((sum,row)=>sum+row.laborCost,0)
   const variableCost=variableCosts.filter(r=>inRange(r.costDate,range)&&selected(r.storeId)).reduce((s,r)=>s+r.amount,0)
-  const wr=waste.filter(r=>inRange(r.wasteDate,range)&&selected(r.storeId)),wasteAmount=wr.reduce((s,r)=>s+r.totalCost,0),wasteQuantity=wr.reduce((s,r)=>s+r.quantity,0)
+  const wr=waste.filter(r=>inRange(r.wasteDate,range)&&selected(r.storeId)&&(r.reason??"報廢")==="報廢"),wasteAmount=wr.reduce((s,r)=>s+r.totalCost,0),wasteQuantity=wr.reduce((s,r)=>s+r.quantity,0)
   const totalExpenses=purchaseTotal+fixedCost+laborCost+variableCost,profit=revenue-totalExpenses,wasteBase=settings.wasteRatioBasis==="food_cost"?foodCost:revenue
   return{revenue,foodCost,packagingCost,otherPurchases,purchaseTotal,fixedCost,laborCost,variableCost,totalExpenses,profit,wasteAmount,wasteQuantity,foodCostRate:ratio(foodCost,revenue),packagingRate:ratio(packagingCost,revenue),laborRate:ratio(laborCost,revenue),fixedCostRate:ratio(fixedCost,revenue),variableCostRate:ratio(variableCost,revenue),expenseRate:ratio(totalExpenses,revenue),profitRate:ratio(profit,revenue),wasteRate:ratio(wasteAmount,wasteBase)}
 }

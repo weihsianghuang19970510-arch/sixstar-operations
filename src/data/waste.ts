@@ -6,7 +6,8 @@ import { readJSON, subscribeStorage, writeJSON } from "./storage"
 const KEY="sixstar_operations_waste_v2"
 const EVENT="sixstar-waste-updated"
 
-export interface WasteForm{wasteDate:string;storeId:string;productId:string;quantity:string;note:string}
+export type WasteReason = "報廢" | "員工餐" | "檢體"
+export interface WasteForm{wasteDate:string;storeId:string;productId:string;quantity:string;reason:WasteReason;note:string}
 
 const fromRow=(row:Record<string,unknown>):WasteRecord=>({
   id:String(row.id),
@@ -19,6 +20,7 @@ const fromRow=(row:Record<string,unknown>):WasteRecord=>({
   unit:String(row.unit_name_snapshot??""),
   unitCost:Number(row.reference_cost_snapshot??0),
   totalCost:Number(row.waste_amount??0),
+  reason:(row.reason as WasteReason)??"報廢",
   note:String(row.note??""),
   createdAt:String(row.created_at),
   updatedAt:String(row.updated_at),
@@ -37,6 +39,7 @@ export async function getWasteRecords(range?:{start:string;end:string}):Promise<
 
 async function validateAndResolve(form:WasteForm){
   if(!form.wasteDate||!form.storeId||!form.productId)throw new Error("請完整填寫日期、門市與品項")
+  if(!["報廢","員工餐","檢體"].includes(form.reason))throw new Error("請選擇用途")
   const quantity=Number(form.quantity)
   if(!Number.isFinite(quantity)||quantity<=0)throw new Error("數量必須大於 0")
   const[products,settings]=await Promise.all([getProducts(true),getSettings()])
@@ -56,12 +59,13 @@ export async function createWasteRecord(form:WasteForm):Promise<WasteRecord>{
       product_id:resolved.product.id,
       quantity:resolved.quantity,
       unit_id:resolved.unitId,
+      reason:form.reason,
       note:form.note.trim()||null,
     }).select("*").single()
     if(error)throw error
     return fromRow(data as Record<string,unknown>)
   }
-  const now=nowISO();const record:WasteRecord={id:createId("waste"),wasteDate:form.wasteDate,storeId:form.storeId,productId:resolved.product.id,productCode:resolved.product.code,productName:resolved.product.name,quantity:resolved.quantity,unit:resolved.product.unit,unitCost:resolved.product.referenceCost,totalCost:resolved.quantity*resolved.product.referenceCost,note:form.note.trim(),createdAt:now,updatedAt:now}
+  const now=nowISO();const record:WasteRecord={id:createId("waste"),wasteDate:form.wasteDate,storeId:form.storeId,productId:resolved.product.id,productCode:resolved.product.code,productName:resolved.product.name,quantity:resolved.quantity,unit:resolved.product.unit,unitCost:resolved.product.referenceCost,totalCost:resolved.quantity*resolved.product.referenceCost,reason:form.reason,note:form.note.trim(),createdAt:now,updatedAt:now}
   const records=readJSON<WasteRecord[]>(KEY,[]);records.push(record);writeJSON(KEY,records,EVENT);return record
 }
 
@@ -74,13 +78,14 @@ export async function updateWasteRecord(id:string,form:WasteForm):Promise<WasteR
       product_id:resolved.product.id,
       quantity:resolved.quantity,
       unit_id:resolved.unitId,
+      reason:form.reason,
       note:form.note.trim()||null,
     }).eq("id",id).select("*").single()
     if(error)throw error
     return fromRow(data as Record<string,unknown>)
   }
   const records=readJSON<WasteRecord[]>(KEY,[]);const index=records.findIndex((record)=>record.id===id);if(index<0)throw new Error("找不到這筆報廢紀錄")
-  const updated:WasteRecord={...records[index],wasteDate:form.wasteDate,storeId:form.storeId,productId:resolved.product.id,productCode:resolved.product.code,productName:resolved.product.name,quantity:resolved.quantity,unit:resolved.product.unit,unitCost:resolved.product.referenceCost,totalCost:resolved.quantity*resolved.product.referenceCost,note:form.note.trim(),updatedAt:nowISO()}
+  const updated:WasteRecord={...records[index],wasteDate:form.wasteDate,storeId:form.storeId,productId:resolved.product.id,productCode:resolved.product.code,productName:resolved.product.name,quantity:resolved.quantity,unit:resolved.product.unit,unitCost:resolved.product.referenceCost,totalCost:resolved.quantity*resolved.product.referenceCost,reason:form.reason,note:form.note.trim(),updatedAt:nowISO()}
   records[index]=updated;writeJSON(KEY,records,EVENT);return updated
 }
 
