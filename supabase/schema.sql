@@ -65,6 +65,8 @@ create table if not exists public.business_records (
   electronic_payment_amount numeric(14,2) not null default 0,
   delivery_platform_amount numeric(14,2) not null default 0,
   employee_meal_card_amount numeric(14,2) not null default 0 check (employee_meal_card_amount >= 0),
+  monthly_customer_amount numeric(14,2) not null default 0 check (monthly_customer_amount >= 0),
+  pending_settlement_amount numeric(14,2) not null default 0 check (pending_settlement_amount >= 0),
   note text not null default '',
   created_by uuid references auth.users(id) default auth.uid(),
   created_at timestamptz not null default now(),

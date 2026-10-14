@@ -20,7 +20,7 @@ type ExportOptions = {
 type ChartDatum = { label: string; value: number }
 
 const COLORS = ["#18181B", "#B91C1C", "#15803D", "#52525B", "#A1A1AA", "#7F1D1D", "#166534"]
-const MONEY_HEADERS = new Set(["現金", "電子支付", "外送平台", "員工刷餐", "收入合計", "金額", "單位成本", "報廢金額", "房租", "水費", "電費", "瓦斯", "網路", "電話", "其他", "合計", "月薪", "時薪"])
+const MONEY_HEADERS = new Set(["現金", "電子支付", "外送平台", "員工刷餐", "月結客戶", "待結款項", "收入合計", "金額", "單位成本", "報廢金額", "房租", "水費", "電費", "瓦斯", "網路", "電話", "其他", "合計", "月薪", "時薪"])
 
 function byName(sheets: WorkbookSheet[], name: string) {
   return sheets.find((sheet) => sheet.name === name)
@@ -327,6 +327,8 @@ function addSummarySheet(workbook: ExcelJS.Workbook, sheets: WorkbookSheet[], op
   const electronic = sumColumn(business, "電子支付")
   const delivery = sumColumn(business, "外送平台")
   const employeeMealCard = sumColumn(business, "員工刷餐")
+  const monthlyCustomer = sumColumn(business, "月結客戶")
+  const pendingSettlement = sumColumn(business, "待結款項")
   const purchaseCost = sumColumn(purchases, "金額")
   const foodCost = purchases?.rows.reduce((sum, row) => {
     if (columnIndex(purchases, "食材成本") >= 0)
@@ -366,11 +368,14 @@ function addSummarySheet(workbook: ExcelJS.Workbook, sheets: WorkbookSheet[], op
     ["報廢金額", waste ? wasteCost : "—", money, shareOfRevenue(wasteCost)],
     ["外送平台收入", business ? delivery : "—", money, shareOfRevenue(delivery)],
     ["員工刷餐收入", business ? employeeMealCard : "—", money, shareOfRevenue(employeeMealCard)],
+    ["月結客戶", business ? monthlyCustomer : "—", money, shareOfRevenue(monthlyCustomer)],
+    ["待結款項", business ? pendingSettlement : "—", money, shareOfRevenue(pendingSettlement)],
+    ["月結及待結合計", business ? monthlyCustomer + pendingSettlement : "—", money, shareOfRevenue(monthlyCustomer + pendingSettlement)],
   ]
   metrics.forEach(([label, value, format, share, shareLabel], index) => card(sheet, index % 4 * 3 + 1, 4 + Math.floor(index / 4) * 4, label, value, format, share, shareLabel))
 
   const daily = dailyRevenueData(business)
-  const revenueMix: ChartDatum[] = [{ label: "現金", value: cash }, { label: "電子支付", value: electronic }, { label: "外送平台", value: delivery }, { label: "員工刷餐", value: employeeMealCard }]
+  const revenueMix: ChartDatum[] = [{ label: "現金", value: cash }, { label: "電子支付", value: electronic }, { label: "外送平台", value: delivery }, { label: "員工刷餐", value: employeeMealCard }, { label: "月結客戶", value: monthlyCustomer }, { label: "待結款項", value: pendingSettlement }]
   const costMix: ChartDatum[] = [{ label: "進貨", value: purchaseCost }, { label: "固定成本（分攤）", value: fixedCost }, { label: "人事成本", value: laborCost }, { label: "變動成本", value: variableCost }]
   const storeRevenue = groupSum(business, "門市", "收入合計")
   const purchaseCategories = groupSum(purchases, "分類", "金額")
@@ -383,12 +388,12 @@ function addSummarySheet(workbook: ExcelJS.Workbook, sheets: WorkbookSheet[], op
     horizontalBarChart("進貨分類排行", purchaseCategories),
     horizontalBarChart("報廢品項排行", wasteItems),
   ]
-  ;[[0, 25], [6, 25], [0, 43], [6, 43], [0, 61], [6, 61]].forEach(([col, row], index) => addChart(workbook, sheet, charts[index], col, row))
-  sheet.getCell("A80").value = "切換門市：點選下方同名工作表分頁，該頁數字與圖表均已依門市計算。明細保留全部可匯出門市，並可用表格篩選。固定成本按期間天數分攤；成本與營運餘額僅計入本次選取的項目。"
-  sheet.mergeCells("A80:L82")
-  sheet.getCell("A80").font = { name: "Arial", size: 10, color: { argb: "FF64748B" } }
-  sheet.getCell("A80").alignment = { wrapText: true, vertical: "middle" }
-  sheet.pageSetup = { printArea: "A1:L82", orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 }
+  ;[[0, 29], [6, 29], [0, 47], [6, 47], [0, 65], [6, 65]].forEach(([col, row], index) => addChart(workbook, sheet, charts[index], col, row))
+  sheet.getCell("A84").value = "切換門市：點選下方同名工作表分頁，該頁數字與圖表均已依門市計算。月結與待結計入營業收入，但尚未收款；同一筆銷售只記一次，收款時不可再次計入新營收。明細保留全部可匯出門市，並可用表格篩選。固定成本按期間天數分攤；成本與營運餘額僅計入本次選取的項目。"
+  sheet.mergeCells("A84:L86")
+  sheet.getCell("A84").font = { name: "Arial", size: 10, color: { argb: "FF64748B" } }
+  sheet.getCell("A84").alignment = { wrapText: true, vertical: "middle" }
+  sheet.pageSetup = { printArea: "A1:L86", orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 }
 }
 
 export async function buildManagementWorkbook(sheets: WorkbookSheet[], options: ExportOptions) {

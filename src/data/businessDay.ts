@@ -45,6 +45,8 @@ export interface LoadedBusinessDay {
     electronicPaymentAmount: number
     deliveryPlatformAmount: number
     employeeMealCardAmount: number
+    monthlyCustomerAmount: number
+    pendingSettlementAmount: number
     revenue: number
     note: string
     attendanceConfirmed: boolean
@@ -118,7 +120,7 @@ export async function loadBusinessDay(businessDate: string, storeId: string): Pr
     const payload = (data ?? {}) as Record<string, unknown>
     const business = (payload.business ?? {}) as Record<string, unknown>
     const attendance = Array.isArray(payload.attendance) ? payload.attendance.map((item) => attendanceFromRpc(item as Record<string, unknown>)) : []
-    const { data: incomeRow, error: incomeError } = await supabase.from("business_records").select("delivery_platform_amount,employee_meal_card_amount").eq("store_id", storeId).eq("business_date", businessDate).is("deleted_at", null).maybeSingle()
+    const { data: incomeRow, error: incomeError } = await supabase.from("business_records").select("delivery_platform_amount,employee_meal_card_amount,monthly_customer_amount,pending_settlement_amount").eq("store_id", storeId).eq("business_date", businessDate).is("deleted_at", null).maybeSingle()
     if (incomeError) throw incomeError
     return {
       mode: payload.mode === "update" ? "update" : "create",
@@ -131,6 +133,8 @@ export async function loadBusinessDay(businessDate: string, storeId: string): Pr
         electronicPaymentAmount: num(business.electronic_payment_amount),
         deliveryPlatformAmount: num(incomeRow?.delivery_platform_amount),
         employeeMealCardAmount: num(incomeRow?.employee_meal_card_amount),
+        monthlyCustomerAmount: num(incomeRow?.monthly_customer_amount),
+        pendingSettlementAmount: num(incomeRow?.pending_settlement_amount),
         revenue: num(business.revenue),
         note: String(business.note ?? ""),
         attendanceConfirmed: Boolean(business.attendance_confirmed),
@@ -157,6 +161,8 @@ export async function loadBusinessDay(businessDate: string, storeId: string): Pr
         electronicPaymentAmount: existing?.electronicPaymentAmount ?? 0,
         deliveryPlatformAmount: existing?.deliveryPlatformAmount ?? 0,
         employeeMealCardAmount: existing?.employeeMealCardAmount ?? 0,
+        monthlyCustomerAmount: existing?.monthlyCustomerAmount ?? 0,
+        pendingSettlementAmount: existing?.pendingSettlementAmount ?? 0,
         revenue: existing?.revenue ?? 0,
         note: existing?.note ?? "",
         attendanceConfirmed: true,
@@ -199,6 +205,8 @@ export async function loadBusinessDay(businessDate: string, storeId: string): Pr
       electronicPaymentAmount: existing?.electronicPaymentAmount ?? 0, revenue: existing?.revenue ?? 0, note: existing?.note ?? "",
       deliveryPlatformAmount: existing?.deliveryPlatformAmount ?? 0,
       employeeMealCardAmount: existing?.employeeMealCardAmount ?? 0,
+      monthlyCustomerAmount: existing?.monthlyCustomerAmount ?? 0,
+      pendingSettlementAmount: existing?.pendingSettlementAmount ?? 0,
       attendanceConfirmed: Boolean(existing), attendanceConfirmedAt: existing?.updatedAt ?? null,
       createdAt: existing?.createdAt ?? null, updatedAt: existing?.updatedAt ?? null,
     },
@@ -253,7 +261,9 @@ export async function saveBusinessDay(form: BusinessRecordForm, attendance: Busi
   const electronic = parseMoney(form.electronicPaymentAmount)
   const delivery = parseMoney(form.deliveryPlatformAmount)
   const employeeMealCard = parseMoney(form.employeeMealCardAmount)
-  if (cash < 0 || electronic < 0 || delivery < 0 || employeeMealCard < 0) throw new Error("金額不可小於 0")
+  const monthlyCustomer = parseMoney(form.monthlyCustomerAmount)
+  const pendingSettlement = parseMoney(form.pendingSettlementAmount)
+  if ([cash, electronic, delivery, employeeMealCard, monthlyCustomer, pendingSettlement].some((amount) => amount < 0)) throw new Error("金額不可小於 0")
   const duplicate = new Set<string>()
   for (const row of attendance) {
     if (!row.employeeId) throw new Error("出勤資料缺少員工")
@@ -272,20 +282,22 @@ export async function saveBusinessDay(form: BusinessRecordForm, attendance: Busi
       break_minutes: Math.max(0, Math.round(row.breakMinutes || 0)),
       note: row.note || null,
     }))
-    const { data, error } = await supabase.rpc("save_business_day_v3", {
+    const { data, error } = await supabase.rpc("save_business_day_v4", {
       p_business_date: form.businessDate,
       p_store_id: form.storeId,
       p_cash_amount: cash,
       p_electronic_payment_amount: electronic,
       p_delivery_platform_amount: delivery,
       p_employee_meal_card_amount: employeeMealCard,
+      p_monthly_customer_amount: monthlyCustomer,
+      p_pending_settlement_amount: pendingSettlement,
       p_note: form.note.trim() || null,
       p_attendance: payload,
     })
     if (error) throw error
     const result = (data ?? {}) as Record<string, unknown>
     const businessRecordId = String(result.business_record_id ?? "")
-    const revenue = cash + electronic + delivery + employeeMealCard
+    const revenue = cash + electronic + delivery + employeeMealCard + monthlyCustomer + pendingSettlement
     return {
       businessRecordId,
       saveMode: result.save_mode === "updated" ? "updated" : "created",

@@ -176,6 +176,8 @@ export function seedDemoData() {
         electronicPaymentAmount: electronic,
         deliveryPlatformAmount: 0,
         employeeMealCardAmount: 0,
+        monthlyCustomerAmount: 0,
+        pendingSettlementAmount: 0,
         note: isCurrentToday ? "Demo 今日營業" : "",
         createdAt: stamp,
         updatedAt: stamp,

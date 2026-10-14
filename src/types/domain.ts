@@ -38,6 +38,8 @@ export interface BusinessRecord {
   electronicPaymentAmount: number
   deliveryPlatformAmount: number
   employeeMealCardAmount: number
+  monthlyCustomerAmount: number
+  pendingSettlementAmount: number
   note: string
   createdAt: ISODateTime
   updatedAt: ISODateTime
@@ -50,6 +52,8 @@ export interface BusinessRecordForm {
   electronicPaymentAmount: string
   deliveryPlatformAmount: string
   employeeMealCardAmount: string
+  monthlyCustomerAmount: string
+  pendingSettlementAmount: string
   note: string
 }
 
