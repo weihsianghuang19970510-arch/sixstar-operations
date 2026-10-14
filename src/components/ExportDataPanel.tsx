@@ -114,13 +114,13 @@ export default function ExportDataPanel({ stores, settings }: { stores: Store[];
         foodCostSuppliers: suppliersForReport.map((supplier) => ({ name: supplier.name, category: settings.purchaseCategoryDefinitions.find((category) => category.id === supplier.category)?.name ?? supplier.category ?? "", include: Boolean(supplier.countsAsFoodCost) })),
         wasteRatioBasis: settings.wasteRatioBasis,
       })
-      setMessage(`已匯出可依門市切換的管理報表與 ${sheets.length} 個明細工作表。`)
+      setMessage(`已匯出門市儀表板、每日營運、門市績效、分類與供應商分析，以及 ${sheets.length} 個明細工作表。`)
     } catch (error) {
       setMessage(error instanceof Error ? `匯出失敗：${error.message}` : "匯出失敗")
     } finally { setExporting(false) }
   }
 
-  return <Panel className="mt-5" title="資料匯出" subtitle="Excel .xlsx 管理報表：可在檔案上方切換門市，查看對應數字、比例與圖表；明細保留可匯出的所有門市。">
+  return <Panel className="mt-5" title="資料匯出" subtitle="專業 Excel .xlsx 報表：門市儀表板、逐日營運、跨店績效、分類與供應商分析，附原始明細及圖表；僅包含有權限的項目。">
     <div className="grid gap-5 p-6 md:grid-cols-3">
       <Field label="開始日期"><input className={inputClass} type="date" value={start} onChange={(e) => setStart(e.target.value)} /></Field>
       <Field label="結束日期"><input className={inputClass} type="date" value={end} onChange={(e) => setEnd(e.target.value)} /></Field>
