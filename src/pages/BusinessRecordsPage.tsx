@@ -9,7 +9,7 @@ import { getStores } from "../data/settings"
 import { useModulePermissions } from "../context/PermissionContext"
 import { currentMonthLocal, formatMoney, parseMoney, todayLocalISO, type BusinessRecord, type BusinessRecordForm, type Store } from "../types/domain"
 
-const blank = (): BusinessRecordForm => ({ businessDate: todayLocalISO(), storeId: "", cashAmount: "", electronicPaymentAmount: "", deliveryPlatformAmount: "", note: "" })
+const blank = (): BusinessRecordForm => ({ businessDate: todayLocalISO(), storeId: "", cashAmount: "", electronicPaymentAmount: "", deliveryPlatformAmount: "", employeeMealCardAmount: "", note: "" })
 const trimTime = (value: string) => value ? value.slice(0, 5) : ""
 
 function hoursFor(row: BusinessDayAttendance): number | null {
@@ -73,9 +73,10 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
     cashAmount: form.cashAmount,
     electronicPaymentAmount: form.electronicPaymentAmount,
     deliveryPlatformAmount: form.deliveryPlatformAmount,
+    employeeMealCardAmount: form.employeeMealCardAmount,
     note: form.note,
     attendance: attendanceSignature(attendance),
-  }), [form.cashAmount, form.electronicPaymentAmount, form.deliveryPlatformAmount, form.note, attendance])
+  }), [form.cashAmount, form.electronicPaymentAmount, form.deliveryPlatformAmount, form.employeeMealCardAmount, form.note, attendance])
   const dirty = Boolean(baselineSignature) && currentSignature !== baselineSignature
 
   const loadRecordsAndStores = async () => {
@@ -123,6 +124,7 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
         cashAmount: loaded.business.cashAmount ? String(loaded.business.cashAmount) : "",
         electronicPaymentAmount: loaded.business.electronicPaymentAmount ? String(loaded.business.electronicPaymentAmount) : "",
         deliveryPlatformAmount: loaded.business.deliveryPlatformAmount ? String(loaded.business.deliveryPlatformAmount) : "",
+        employeeMealCardAmount: loaded.business.employeeMealCardAmount ? String(loaded.business.employeeMealCardAmount) : "",
         note: loaded.business.note,
       }
       const nextAttendance = loaded.attendance.map((row) => ({ ...row, actualStartTime: trimTime(row.actualStartTime), actualEndTime: trimTime(row.actualEndTime) }))
@@ -134,6 +136,7 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
         cashAmount: nextForm.cashAmount,
         electronicPaymentAmount: nextForm.electronicPaymentAmount,
         deliveryPlatformAmount: nextForm.deliveryPlatformAmount,
+        employeeMealCardAmount: nextForm.employeeMealCardAmount,
         note: nextForm.note,
         attendance: attendanceSignature(nextAttendance),
       }))
@@ -155,11 +158,11 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
     if (dirty && !window.confirm("目前有尚未儲存的修改，切換日期或門市會放棄這些修改，確定繼續嗎？")) return
     setBaselineSignature("")
     setAttendance([])
-    setForm((current) => ({ ...current, businessDate: nextDate, storeId: nextStoreId, cashAmount: "", electronicPaymentAmount: "", deliveryPlatformAmount: "", note: "" }))
+    setForm((current) => ({ ...current, businessDate: nextDate, storeId: nextStoreId, cashAmount: "", electronicPaymentAmount: "", deliveryPlatformAmount: "", employeeMealCardAmount: "", note: "" }))
   }
 
   const storeName = (id: string) => stores.find((store) => store.id === id)?.name ?? id
-  const income = parseMoney(form.cashAmount) + parseMoney(form.electronicPaymentAmount) + parseMoney(form.deliveryPlatformAmount)
+  const income = parseMoney(form.cashAmount) + parseMoney(form.electronicPaymentAmount) + parseMoney(form.deliveryPlatformAmount) + parseMoney(form.employeeMealCardAmount)
   const laborPreview = attendance.reduce((sum, row) => {
     if (row.laborCost == null) return sum
     if (row.employeeTypeCode !== "part_time" || !row.workedHours || row.workedHours <= 0) return sum + row.laborCost
@@ -250,7 +253,7 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
     if (!permissions.update) return
     if (dirty && !window.confirm("目前有尚未儲存的修改，確定要載入其他紀錄嗎？")) return
     setBaselineSignature("")
-    setForm({ businessDate: record.businessDate, storeId: record.storeId, cashAmount: "", electronicPaymentAmount: "", deliveryPlatformAmount: "", note: "" })
+    setForm({ businessDate: record.businessDate, storeId: record.storeId, cashAmount: "", electronicPaymentAmount: "", deliveryPlatformAmount: "", employeeMealCardAmount: "", note: "" })
     setAttendance([])
     setTab("add")
   }
@@ -286,6 +289,7 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
           <Field label="現金"><input className={inputClass} type="number" min="0" placeholder="0" value={form.cashAmount} onChange={(event) => { setMessage(""); setForm({ ...form, cashAmount: event.target.value }) }} /></Field>
           <Field label="電子支付"><input className={inputClass} type="number" min="0" placeholder="0" value={form.electronicPaymentAmount} onChange={(event) => { setMessage(""); setForm({ ...form, electronicPaymentAmount: event.target.value }) }} /></Field>
           <Field label="外送平台"><input className={inputClass} type="number" min="0" placeholder="0" value={form.deliveryPlatformAmount} onChange={(event) => { setMessage(""); setForm({ ...form, deliveryPlatformAmount: event.target.value }) }} /></Field>
+          <Field label="員工刷餐"><input className={inputClass} type="number" min="0" step="0.01" placeholder="0" value={form.employeeMealCardAmount} onChange={(event) => { setMessage(""); setForm({ ...form, employeeMealCardAmount: event.target.value }) }} /></Field>
           <Field label="今日收入（自動）" wide><div className="flex h-14 items-center rounded-md border border-zinc-700 bg-black px-4 text-2xl font-semibold text-white">{formatMoney(income)}</div></Field>
 
           <div className="md:col-span-2 overflow-hidden rounded-lg border border-zinc-800 bg-black">
@@ -330,7 +334,7 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
       </div>
     </Panel> : <Panel className="mt-5">
       <div className="grid gap-3 border-b border-zinc-800 p-5 md:grid-cols-[1fr_180px_180px]"><div className="relative"><Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500"/><input className={`${inputClass} pl-11`} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜尋日期、門市、備註..."/></div><input className={inputClass} type="month" value={month} onChange={(event) => setMonth(event.target.value)}/><select className={inputClass} value={storeFilter} onChange={(event) => setStoreFilter(event.target.value)}><option value="">所有門市</option>{stores.map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}</select></div>
-      <div className="overflow-x-auto">{filtered.length === 0 ? <EmptyState text="目前沒有符合條件的營業紀錄"/> : <table className="w-full min-w-[960px] text-sm"><thead className="bg-[#050505] text-left text-xs text-zinc-500"><tr><th className="px-5 py-4">日期</th><th className="px-5 py-4">門市</th><th className="px-5 py-4 text-right">收入合計</th><th className="px-5 py-4 text-right">現金</th><th className="px-5 py-4 text-right">電子支付</th><th className="px-5 py-4 text-right">外送平台</th><th className="px-5 py-4">備註</th><th className="px-5 py-4 text-right">操作</th></tr></thead><tbody>{filtered.map((record) => <tr key={record.id} className="border-t border-zinc-800 hover:bg-white/[0.02]"><td className="px-5 py-4 text-zinc-300">{record.businessDate}</td><td className="px-5 py-4 text-zinc-200">{storeName(record.storeId)}</td><td className="px-5 py-4 text-right font-medium text-white">{formatMoney(record.cashAmount + record.electronicPaymentAmount + record.deliveryPlatformAmount)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.cashAmount)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.electronicPaymentAmount)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.deliveryPlatformAmount)}</td><td className="max-w-64 truncate px-5 py-4 text-zinc-500">{record.note || "—"}</td><td className="px-5 py-4 text-right">{permissions.update && <button onClick={() => edit(record)} className="mr-1 rounded-lg p-2 text-zinc-500 hover:bg-zinc-800 hover:text-white"><Edit3 size={15}/></button>}{permissions.delete && <button onClick={() => void remove(record)} className="rounded-lg p-2 text-zinc-500 hover:bg-red-500/10 hover:text-red-400"><Trash2 size={15}/></button>}</td></tr>)}</tbody></table>}</div>
+      <div className="overflow-x-auto">{filtered.length === 0 ? <EmptyState text="目前沒有符合條件的營業紀錄"/> : <table className="w-full min-w-[1080px] text-sm"><thead className="bg-[#050505] text-left text-xs text-zinc-500"><tr><th className="px-5 py-4">日期</th><th className="px-5 py-4">門市</th><th className="px-5 py-4 text-right">收入合計</th><th className="px-5 py-4 text-right">現金</th><th className="px-5 py-4 text-right">電子支付</th><th className="px-5 py-4 text-right">外送平台</th><th className="px-5 py-4 text-right">員工刷餐</th><th className="px-5 py-4">備註</th><th className="px-5 py-4 text-right">操作</th></tr></thead><tbody>{filtered.map((record) => <tr key={record.id} className="border-t border-zinc-800 hover:bg-white/[0.02]"><td className="px-5 py-4 text-zinc-300">{record.businessDate}</td><td className="px-5 py-4 text-zinc-200">{storeName(record.storeId)}</td><td className="px-5 py-4 text-right font-medium text-white">{formatMoney(record.cashAmount + record.electronicPaymentAmount + record.deliveryPlatformAmount + record.employeeMealCardAmount)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.cashAmount)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.electronicPaymentAmount)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.deliveryPlatformAmount)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.employeeMealCardAmount)}</td><td className="max-w-64 truncate px-5 py-4 text-zinc-500">{record.note || "—"}</td><td className="px-5 py-4 text-right">{permissions.update && <button onClick={() => edit(record)} className="mr-1 rounded-lg p-2 text-zinc-500 hover:bg-zinc-800 hover:text-white"><Edit3 size={15}/></button>}{permissions.delete && <button onClick={() => void remove(record)} className="rounded-lg p-2 text-zinc-500 hover:bg-red-500/10 hover:text-red-400"><Trash2 size={15}/></button>}</td></tr>)}</tbody></table>}</div>
     </Panel>}
 
     {peopleOpen && <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm sm:p-5" onMouseDown={(event) => { if (event.target === event.currentTarget) setPeopleOpen(false) }}>

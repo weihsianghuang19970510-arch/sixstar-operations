@@ -64,12 +64,13 @@ create table if not exists public.business_records (
   cash_amount numeric(14,2) not null default 0,
   electronic_payment_amount numeric(14,2) not null default 0,
   delivery_platform_amount numeric(14,2) not null default 0,
+  employee_meal_card_amount numeric(14,2) not null default 0 check (employee_meal_card_amount >= 0),
   note text not null default '',
   created_by uuid references auth.users(id) default auth.uid(),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   deleted_at timestamptz,
-  constraint business_payment_match check (abs((cash_amount + electronic_payment_amount + delivery_platform_amount) - revenue) < 0.01)
+  constraint business_payment_match check (abs((cash_amount + electronic_payment_amount) - revenue) < 0.01)
 );
 create unique index if not exists business_records_store_date_unique_active
   on public.business_records(store_id, business_date)

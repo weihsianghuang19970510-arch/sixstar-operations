@@ -74,7 +74,7 @@ export default function ExportDataPanel({ stores, settings }: { stores: Store[];
         setMessage(`正在整理 ${exportLabels[id]}（${index + 1}/${permitted.length}）…`)
         if (id === "business") {
           const rows = (await getBusinessRecords({ start, end })).filter((r) => inStore(r.storeId))
-          sheets.push({ name: exportLabels[id], headers: ["日期","門市","現金","電子支付","外送平台","收入合計","備註"], rows: rows.map((r) => [r.businessDate,storeName(r.storeId),r.cashAmount,r.electronicPaymentAmount,r.deliveryPlatformAmount,r.revenue,r.note]) })
+          sheets.push({ name: exportLabels[id], headers: ["日期","門市","現金","電子支付","外送平台","員工刷餐","收入合計","備註"], rows: rows.map((r) => [r.businessDate,storeName(r.storeId),r.cashAmount,r.electronicPaymentAmount,r.deliveryPlatformAmount,r.employeeMealCardAmount,r.revenue,r.note]) })
         }
         if (id === "purchases") {
           const rows = (await getPurchases({ start, end })).filter((r) => inStore(r.storeId))

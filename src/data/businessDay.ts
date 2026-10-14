@@ -44,6 +44,7 @@ export interface LoadedBusinessDay {
     cashAmount: number
     electronicPaymentAmount: number
     deliveryPlatformAmount: number
+    employeeMealCardAmount: number
     revenue: number
     note: string
     attendanceConfirmed: boolean
@@ -117,7 +118,8 @@ export async function loadBusinessDay(businessDate: string, storeId: string): Pr
     const payload = (data ?? {}) as Record<string, unknown>
     const business = (payload.business ?? {}) as Record<string, unknown>
     const attendance = Array.isArray(payload.attendance) ? payload.attendance.map((item) => attendanceFromRpc(item as Record<string, unknown>)) : []
-    const { data: incomeRow } = await supabase.from("business_records").select("delivery_platform_amount").eq("store_id", storeId).eq("business_date", businessDate).is("deleted_at", null).maybeSingle()
+    const { data: incomeRow, error: incomeError } = await supabase.from("business_records").select("delivery_platform_amount,employee_meal_card_amount").eq("store_id", storeId).eq("business_date", businessDate).is("deleted_at", null).maybeSingle()
+    if (incomeError) throw incomeError
     return {
       mode: payload.mode === "update" ? "update" : "create",
       buttonLabel: payload.button_label === "更新" ? "更新" : "儲存",
@@ -128,6 +130,7 @@ export async function loadBusinessDay(businessDate: string, storeId: string): Pr
         cashAmount: num(business.cash_amount),
         electronicPaymentAmount: num(business.electronic_payment_amount),
         deliveryPlatformAmount: num(incomeRow?.delivery_platform_amount),
+        employeeMealCardAmount: num(incomeRow?.employee_meal_card_amount),
         revenue: num(business.revenue),
         note: String(business.note ?? ""),
         attendanceConfirmed: Boolean(business.attendance_confirmed),
@@ -153,6 +156,7 @@ export async function loadBusinessDay(businessDate: string, storeId: string): Pr
         cashAmount: existing?.cashAmount ?? 0,
         electronicPaymentAmount: existing?.electronicPaymentAmount ?? 0,
         deliveryPlatformAmount: existing?.deliveryPlatformAmount ?? 0,
+        employeeMealCardAmount: existing?.employeeMealCardAmount ?? 0,
         revenue: existing?.revenue ?? 0,
         note: existing?.note ?? "",
         attendanceConfirmed: true,
@@ -194,6 +198,7 @@ export async function loadBusinessDay(businessDate: string, storeId: string): Pr
       id: existing?.id ?? null, businessDate, storeId, cashAmount: existing?.cashAmount ?? 0,
       electronicPaymentAmount: existing?.electronicPaymentAmount ?? 0, revenue: existing?.revenue ?? 0, note: existing?.note ?? "",
       deliveryPlatformAmount: existing?.deliveryPlatformAmount ?? 0,
+      employeeMealCardAmount: existing?.employeeMealCardAmount ?? 0,
       attendanceConfirmed: Boolean(existing), attendanceConfirmedAt: existing?.updatedAt ?? null,
       createdAt: existing?.createdAt ?? null, updatedAt: existing?.updatedAt ?? null,
     },
@@ -247,7 +252,8 @@ export async function saveBusinessDay(form: BusinessRecordForm, attendance: Busi
   const cash = parseMoney(form.cashAmount)
   const electronic = parseMoney(form.electronicPaymentAmount)
   const delivery = parseMoney(form.deliveryPlatformAmount)
-  if (cash < 0 || electronic < 0 || delivery < 0) throw new Error("金額不可小於 0")
+  const employeeMealCard = parseMoney(form.employeeMealCardAmount)
+  if (cash < 0 || electronic < 0 || delivery < 0 || employeeMealCard < 0) throw new Error("金額不可小於 0")
   const duplicate = new Set<string>()
   for (const row of attendance) {
     if (!row.employeeId) throw new Error("出勤資料缺少員工")
@@ -266,19 +272,20 @@ export async function saveBusinessDay(form: BusinessRecordForm, attendance: Busi
       break_minutes: Math.max(0, Math.round(row.breakMinutes || 0)),
       note: row.note || null,
     }))
-    const { data, error } = await supabase.rpc("save_business_day_v2", {
+    const { data, error } = await supabase.rpc("save_business_day_v3", {
       p_business_date: form.businessDate,
       p_store_id: form.storeId,
       p_cash_amount: cash,
       p_electronic_payment_amount: electronic,
       p_delivery_platform_amount: delivery,
+      p_employee_meal_card_amount: employeeMealCard,
       p_note: form.note.trim() || null,
       p_attendance: payload,
     })
     if (error) throw error
     const result = (data ?? {}) as Record<string, unknown>
     const businessRecordId = String(result.business_record_id ?? "")
-    const revenue = cash + electronic + delivery
+    const revenue = cash + electronic + delivery + employeeMealCard
     return {
       businessRecordId,
       saveMode: result.save_mode === "updated" ? "updated" : "created",

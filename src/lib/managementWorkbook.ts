@@ -20,7 +20,7 @@ type ExportOptions = {
 type ChartDatum = { label: string; value: number }
 
 const COLORS = ["#18181B", "#B91C1C", "#15803D", "#52525B", "#A1A1AA", "#7F1D1D", "#166534"]
-const MONEY_HEADERS = new Set(["現金", "電子支付", "外送平台", "收入合計", "金額", "單位成本", "報廢金額", "房租", "水費", "電費", "瓦斯", "網路", "電話", "其他", "合計", "月薪", "時薪"])
+const MONEY_HEADERS = new Set(["現金", "電子支付", "外送平台", "員工刷餐", "收入合計", "金額", "單位成本", "報廢金額", "房租", "水費", "電費", "瓦斯", "網路", "電話", "其他", "合計", "月薪", "時薪"])
 
 function byName(sheets: WorkbookSheet[], name: string) {
   return sheets.find((sheet) => sheet.name === name)
@@ -326,6 +326,7 @@ function addSummarySheet(workbook: ExcelJS.Workbook, sheets: WorkbookSheet[], op
   const cash = sumColumn(business, "現金")
   const electronic = sumColumn(business, "電子支付")
   const delivery = sumColumn(business, "外送平台")
+  const employeeMealCard = sumColumn(business, "員工刷餐")
   const purchaseCost = sumColumn(purchases, "金額")
   const foodCost = purchases?.rows.reduce((sum, row) => {
     if (columnIndex(purchases, "食材成本") >= 0)
@@ -355,6 +356,7 @@ function addSummarySheet(workbook: ExcelJS.Workbook, sheets: WorkbookSheet[], op
     [options.wasteRatioBasis === "food_cost" ? "報廢率（占食材成本）" : "報廢率（占營收）", business && waste && (options.wasteRatioBasis === "food_cost" ? foodCost > 0 : revenue > 0) ? wasteCost / (options.wasteRatioBasis === "food_cost" ? foodCost : revenue) : "—", pct],
     ["外送收入占比", business && revenue ? delivery / revenue : "—", pct],
     ["電子支付占比", business && revenue ? electronic / revenue : "—", pct],
+    ["員工刷餐占比", business && revenue ? employeeMealCard / revenue : "—", pct],
     ["進貨成本", purchases ? purchaseCost : "—", money, shareOfRevenue(purchaseCost)],
     ["期間固定成本（分攤）", fixed ? fixedCost : "—", money, shareOfRevenue(fixedCost)],
     ["實際人事成本", labor ? laborCost : "—", money, shareOfRevenue(laborCost)],
@@ -363,11 +365,12 @@ function addSummarySheet(workbook: ExcelJS.Workbook, sheets: WorkbookSheet[], op
     ["人員筆數", people ? people.rows.length : "—", "#,##0\" 人\"", options.allPeople && people ? people.rows.length / options.allPeople : "—", "占全部門市"],
     ["報廢金額", waste ? wasteCost : "—", money, shareOfRevenue(wasteCost)],
     ["外送平台收入", business ? delivery : "—", money, shareOfRevenue(delivery)],
+    ["員工刷餐收入", business ? employeeMealCard : "—", money, shareOfRevenue(employeeMealCard)],
   ]
   metrics.forEach(([label, value, format, share, shareLabel], index) => card(sheet, index % 4 * 3 + 1, 4 + Math.floor(index / 4) * 4, label, value, format, share, shareLabel))
 
   const daily = dailyRevenueData(business)
-  const revenueMix: ChartDatum[] = [{ label: "現金", value: cash }, { label: "電子支付", value: electronic }, { label: "外送平台", value: delivery }]
+  const revenueMix: ChartDatum[] = [{ label: "現金", value: cash }, { label: "電子支付", value: electronic }, { label: "外送平台", value: delivery }, { label: "員工刷餐", value: employeeMealCard }]
   const costMix: ChartDatum[] = [{ label: "進貨", value: purchaseCost }, { label: "固定成本（分攤）", value: fixedCost }, { label: "人事成本", value: laborCost }, { label: "變動成本", value: variableCost }]
   const storeRevenue = groupSum(business, "門市", "收入合計")
   const purchaseCategories = groupSum(purchases, "分類", "金額")
@@ -380,12 +383,12 @@ function addSummarySheet(workbook: ExcelJS.Workbook, sheets: WorkbookSheet[], op
     horizontalBarChart("進貨分類排行", purchaseCategories),
     horizontalBarChart("報廢品項排行", wasteItems),
   ]
-  ;[[0, 21], [6, 21], [0, 39], [6, 39], [0, 57], [6, 57]].forEach(([col, row], index) => addChart(workbook, sheet, charts[index], col, row))
-  sheet.getCell("A76").value = "切換門市：點選下方同名工作表分頁，該頁數字與圖表均已依門市計算。明細保留全部可匯出門市，並可用表格篩選。固定成本按期間天數分攤；成本與營運餘額僅計入本次選取的項目。"
-  sheet.mergeCells("A76:L78")
-  sheet.getCell("A76").font = { name: "Arial", size: 10, color: { argb: "FF64748B" } }
-  sheet.getCell("A76").alignment = { wrapText: true, vertical: "middle" }
-  sheet.pageSetup = { printArea: "A1:L78", orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 }
+  ;[[0, 25], [6, 25], [0, 43], [6, 43], [0, 61], [6, 61]].forEach(([col, row], index) => addChart(workbook, sheet, charts[index], col, row))
+  sheet.getCell("A80").value = "切換門市：點選下方同名工作表分頁，該頁數字與圖表均已依門市計算。明細保留全部可匯出門市，並可用表格篩選。固定成本按期間天數分攤；成本與營運餘額僅計入本次選取的項目。"
+  sheet.mergeCells("A80:L82")
+  sheet.getCell("A80").font = { name: "Arial", size: 10, color: { argb: "FF64748B" } }
+  sheet.getCell("A80").alignment = { wrapText: true, vertical: "middle" }
+  sheet.pageSetup = { printArea: "A1:L82", orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 }
 }
 
 export async function buildManagementWorkbook(sheets: WorkbookSheet[], options: ExportOptions) {

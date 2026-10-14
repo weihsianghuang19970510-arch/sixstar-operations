@@ -97,7 +97,7 @@ export default function App(){
  })
 
  const salesItems=[
-   {id:"business",label:"營業紀錄",text:"店長或店員每天填寫現金、電子支付與外送平台收入",icon:Wallet,enabled:settings.modules.business!==false&&allowed("business")},
+   {id:"business",label:"營業紀錄",text:"店長或店員每天填寫現金、電子支付、外送平台與員工刷餐收入",icon:Wallet,enabled:settings.modules.business!==false&&allowed("business")},
    {id:"purchases",label:"進貨",text:"公司品項、包材、菜商、冷凍與其他進貨",icon:Package,enabled:settings.modules.purchases!==false&&allowed("purchases")},
    {id:"variable",label:"變動成本",text:"文具、五金、耗材、維修等當日支出",icon:Wrench,enabled:settings.modules.variableCosts!==false&&allowed("variableCosts")},
    {id:"waste",label:"報廢",text:"選品項、填數量，自動保存成本快照",icon:Trash2,enabled:settings.modules.waste!==false&&allowed("waste")},

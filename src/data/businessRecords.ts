@@ -4,10 +4,10 @@ import { readJSON, subscribeStorage, writeJSON } from "./storage"
 
 const KEY = "sixstar_operations_business_records_v2"
 const EVENT = "sixstar-business-updated"
-const incomeFromForm = (form: BusinessRecordForm) => parseMoney(form.cashAmount) + parseMoney(form.electronicPaymentAmount) + parseMoney(form.deliveryPlatformAmount)
+const incomeFromForm = (form: BusinessRecordForm) => parseMoney(form.cashAmount) + parseMoney(form.electronicPaymentAmount) + parseMoney(form.deliveryPlatformAmount) + parseMoney(form.employeeMealCardAmount)
 const fromRow = (row: Record<string, unknown>): BusinessRecord => ({
   id: String(row.id), businessDate: String(row.business_date), storeId: String(row.store_id),
-  revenue: Number(row.cash_amount ?? 0) + Number(row.electronic_payment_amount ?? 0) + Number(row.delivery_platform_amount ?? 0), cashAmount: Number(row.cash_amount ?? 0), electronicPaymentAmount: Number(row.electronic_payment_amount ?? 0), deliveryPlatformAmount: Number(row.delivery_platform_amount ?? 0),
+  revenue: Number(row.cash_amount ?? 0) + Number(row.electronic_payment_amount ?? 0) + Number(row.delivery_platform_amount ?? 0) + Number(row.employee_meal_card_amount ?? 0), cashAmount: Number(row.cash_amount ?? 0), electronicPaymentAmount: Number(row.electronic_payment_amount ?? 0), deliveryPlatformAmount: Number(row.delivery_platform_amount ?? 0), employeeMealCardAmount: Number(row.employee_meal_card_amount ?? 0),
   note: String(row.note ?? ""), createdAt: String(row.created_at), updatedAt: String(row.updated_at),
 })
 
@@ -19,14 +19,14 @@ export async function getBusinessRecords(range?: { start: string; end: string })
     if (error) throw error
     return (data ?? []).map((row) => fromRow(row as Record<string, unknown>))
   }
-  return readJSON<BusinessRecord[]>(KEY, []).filter((record)=>!range||(record.businessDate>=range.start&&record.businessDate<=range.end)).map((record) => ({ ...record, deliveryPlatformAmount: Number(record.deliveryPlatformAmount ?? 0), revenue: Number(record.revenue ?? record.cashAmount + record.electronicPaymentAmount + Number(record.deliveryPlatformAmount ?? 0)) })).sort((a,b) => b.businessDate.localeCompare(a.businessDate) || b.createdAt.localeCompare(a.createdAt))
+  return readJSON<BusinessRecord[]>(KEY, []).filter((record)=>!range||(record.businessDate>=range.start&&record.businessDate<=range.end)).map((record) => ({ ...record, deliveryPlatformAmount: Number(record.deliveryPlatformAmount ?? 0), employeeMealCardAmount: Number(record.employeeMealCardAmount ?? 0), revenue: Number(record.cashAmount) + Number(record.electronicPaymentAmount) + Number(record.deliveryPlatformAmount ?? 0) + Number(record.employeeMealCardAmount ?? 0) })).sort((a,b) => b.businessDate.localeCompare(a.businessDate) || b.createdAt.localeCompare(a.createdAt))
 }
 
 function validate(form: BusinessRecordForm): void {
   if (!form.businessDate || !form.storeId) throw new Error("請選擇日期與門市")
-  const cash = parseMoney(form.cashAmount); const electronic = parseMoney(form.electronicPaymentAmount); const delivery = parseMoney(form.deliveryPlatformAmount)
-  if ([cash, electronic, delivery].some((value) => value < 0)) throw new Error("金額不可小於 0")
-  if (cash + electronic + delivery <= 0) throw new Error("現金、電子支付與外送平台至少要有一項金額")
+  const cash = parseMoney(form.cashAmount); const electronic = parseMoney(form.electronicPaymentAmount); const delivery = parseMoney(form.deliveryPlatformAmount); const employeeMealCard = parseMoney(form.employeeMealCardAmount)
+  if ([cash, electronic, delivery, employeeMealCard].some((value) => value < 0)) throw new Error("金額不可小於 0")
+  if (cash + electronic + delivery + employeeMealCard <= 0) throw new Error("至少填寫一種支付方式的金額")
 }
 
 export async function createBusinessRecord(form: BusinessRecordForm): Promise<BusinessRecord> {
@@ -35,26 +35,26 @@ export async function createBusinessRecord(form: BusinessRecordForm): Promise<Bu
     const { data: existing, error: checkError } = await supabase.from("business_records").select("id").eq("store_id", form.storeId).eq("business_date", form.businessDate).is("deleted_at", null).maybeSingle()
     if (checkError) throw checkError
     if (existing) throw new Error("此門市該日已有營業紀錄，請直接修改原紀錄")
-    const { data, error } = await supabase.from("business_records").insert({ business_date: form.businessDate, store_id: form.storeId, cash_amount: parseMoney(form.cashAmount), electronic_payment_amount: parseMoney(form.electronicPaymentAmount), delivery_platform_amount: parseMoney(form.deliveryPlatformAmount), note: form.note.trim() || null }).select("*").single()
+    const { data, error } = await supabase.from("business_records").insert({ business_date: form.businessDate, store_id: form.storeId, cash_amount: parseMoney(form.cashAmount), electronic_payment_amount: parseMoney(form.electronicPaymentAmount), delivery_platform_amount: parseMoney(form.deliveryPlatformAmount), employee_meal_card_amount: parseMoney(form.employeeMealCardAmount), revenue: parseMoney(form.cashAmount) + parseMoney(form.electronicPaymentAmount), note: form.note.trim() || null }).select("*").single()
     if (error) throw error
     return fromRow(data as Record<string, unknown>)
   }
   const records = readJSON<BusinessRecord[]>(KEY, [])
   if (records.some((record) => record.businessDate === form.businessDate && record.storeId === form.storeId)) throw new Error("此門市該日已有營業紀錄，請直接修改原紀錄")
-  const timestamp = nowISO(); const record: BusinessRecord = { id: createId("business"), businessDate: form.businessDate, storeId: form.storeId, revenue, cashAmount: parseMoney(form.cashAmount), electronicPaymentAmount: parseMoney(form.electronicPaymentAmount), deliveryPlatformAmount: parseMoney(form.deliveryPlatformAmount), note: form.note.trim(), createdAt: timestamp, updatedAt: timestamp }
+  const timestamp = nowISO(); const record: BusinessRecord = { id: createId("business"), businessDate: form.businessDate, storeId: form.storeId, revenue, cashAmount: parseMoney(form.cashAmount), electronicPaymentAmount: parseMoney(form.electronicPaymentAmount), deliveryPlatformAmount: parseMoney(form.deliveryPlatformAmount), employeeMealCardAmount: parseMoney(form.employeeMealCardAmount), note: form.note.trim(), createdAt: timestamp, updatedAt: timestamp }
   records.push(record); writeJSON(KEY, records, EVENT); return record
 }
 
 export async function updateBusinessRecord(id: string, form: BusinessRecordForm): Promise<BusinessRecord> {
   validate(form); const revenue = incomeFromForm(form)
   if (supabaseConfigured && supabase) {
-    const { data, error } = await supabase.from("business_records").update({ business_date: form.businessDate, store_id: form.storeId, cash_amount: parseMoney(form.cashAmount), electronic_payment_amount: parseMoney(form.electronicPaymentAmount), delivery_platform_amount: parseMoney(form.deliveryPlatformAmount), note: form.note.trim() || null }).eq("id", id).select("*").single()
+    const { data, error } = await supabase.from("business_records").update({ business_date: form.businessDate, store_id: form.storeId, cash_amount: parseMoney(form.cashAmount), electronic_payment_amount: parseMoney(form.electronicPaymentAmount), delivery_platform_amount: parseMoney(form.deliveryPlatformAmount), employee_meal_card_amount: parseMoney(form.employeeMealCardAmount), revenue: parseMoney(form.cashAmount) + parseMoney(form.electronicPaymentAmount), note: form.note.trim() || null }).eq("id", id).select("*").single()
     if (error) throw error
     return fromRow(data as Record<string, unknown>)
   }
   const records = readJSON<BusinessRecord[]>(KEY, []); const index = records.findIndex((record) => record.id === id); if (index < 0) throw new Error("找不到這筆營業紀錄")
   if (records.some((record) => record.id !== id && record.businessDate === form.businessDate && record.storeId === form.storeId)) throw new Error("此門市該日已有另一筆營業紀錄")
-  const updated: BusinessRecord = { ...records[index], businessDate: form.businessDate, storeId: form.storeId, revenue, cashAmount: parseMoney(form.cashAmount), electronicPaymentAmount: parseMoney(form.electronicPaymentAmount), deliveryPlatformAmount: parseMoney(form.deliveryPlatformAmount), note: form.note.trim(), updatedAt: nowISO() }
+  const updated: BusinessRecord = { ...records[index], businessDate: form.businessDate, storeId: form.storeId, revenue, cashAmount: parseMoney(form.cashAmount), electronicPaymentAmount: parseMoney(form.electronicPaymentAmount), deliveryPlatformAmount: parseMoney(form.deliveryPlatformAmount), employeeMealCardAmount: parseMoney(form.employeeMealCardAmount), note: form.note.trim(), updatedAt: nowISO() }
   records[index] = updated; writeJSON(KEY, records, EVENT); return updated
 }
 
