@@ -10,7 +10,7 @@ export interface AccountAdminRow {
   storeIds: string[]
 }
 
-export async function createUser(email: string, password: string, role: UserRole): Promise<void> {
+export async function createUser(email: string, password: string, role: UserRole, storeIds: string[] = []): Promise<void> {
   if (!email.trim()) throw new Error("請輸入 Email")
   if (password.length < 8) throw new Error("初始密碼至少需要 8 個字元")
   if (role === "super_admin") throw new Error("超級管理員是唯一帳號，不能指派給其他人")
@@ -18,7 +18,7 @@ export async function createUser(email: string, password: string, role: UserRole
     if (import.meta.env.DEV) return
     throw new Error("尚未設定 Supabase")
   }
-  const { error } = await supabase.functions.invoke("admin-invite-user", { body: { email: email.trim(), password, role } })
+  const { error } = await supabase.functions.invoke("admin-invite-user", { body: { email: email.trim(), password, role, storeIds } })
   if (error) throw error
 }
 

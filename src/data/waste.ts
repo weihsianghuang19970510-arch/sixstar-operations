@@ -6,7 +6,7 @@ import { readJSON, subscribeStorage, writeJSON } from "./storage"
 const KEY="sixstar_operations_waste_v2"
 const EVENT="sixstar-waste-updated"
 
-export type WasteReason = "報廢" | "員工餐" | "檢體"
+export type WasteReason = "報廢" | "員工餐" | "檢體" | "瑕疵品" | (string & {})
 export interface WasteForm{wasteDate:string;storeId:string;productId:string;quantity:string;reason:WasteReason;note:string}
 
 const fromRow=(row:Record<string,unknown>):WasteRecord=>({
@@ -39,7 +39,7 @@ export async function getWasteRecords(range?:{start:string;end:string}):Promise<
 
 async function validateAndResolve(form:WasteForm){
   if(!form.wasteDate||!form.storeId||!form.productId)throw new Error("請完整填寫日期、門市與品項")
-  if(!["報廢","員工餐","檢體"].includes(form.reason))throw new Error("請選擇用途")
+  if(!form.reason?.trim())throw new Error("請選擇用途")
   const quantity=Number(form.quantity)
   if(!Number.isFinite(quantity)||quantity<=0)throw new Error("數量必須大於 0")
   const[products,settings]=await Promise.all([getProducts(true),getSettings()])

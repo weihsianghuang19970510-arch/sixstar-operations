@@ -45,7 +45,7 @@ function calculateFromSnapshot(snapshot:Snapshot,range:DateRange,storeIds:string
   const fixedCost=fixedCosts.filter(r=>selected(r.storeId)).reduce((s,r)=>s+fixedCostProration(r.month,totalFixedCost(r),range),0)
   const laborCost=laborRows.filter(r=>inRange(r.costDate,range)&&selected(r.storeId)&&businessDayKeys.has(`${r.costDate}:${r.storeId}`)).reduce((sum,row)=>sum+row.laborCost,0)
   const variableCost=variableCosts.filter(r=>inRange(r.costDate,range)&&selected(r.storeId)).reduce((s,r)=>s+r.amount,0)
-  const wr=waste.filter(r=>inRange(r.wasteDate,range)&&selected(r.storeId)&&(r.reason??"報廢")==="報廢"),wasteAmount=wr.reduce((s,r)=>s+r.totalCost,0),wasteQuantity=wr.reduce((s,r)=>s+r.quantity,0)
+  const wr=waste.filter(r=>inRange(r.wasteDate,range)&&selected(r.storeId)),wasteAmount=wr.reduce((s,r)=>s+r.totalCost,0),wasteQuantity=wr.reduce((s,r)=>s+r.quantity,0)
   const totalExpenses=purchaseTotal+fixedCost+laborCost+variableCost,profit=revenue-totalExpenses,wasteBase=settings.wasteRatioBasis==="food_cost"?foodCost:revenue
   return{revenue,foodCost,packagingCost,otherPurchases,purchaseTotal,fixedCost,laborCost,variableCost,totalExpenses,profit,wasteAmount,wasteQuantity,foodCostRate:ratio(foodCost,revenue),packagingRate:ratio(packagingCost,revenue),laborRate:ratio(laborCost,revenue),fixedCostRate:ratio(fixedCost,revenue),variableCostRate:ratio(variableCost,revenue),expenseRate:ratio(totalExpenses,revenue),profitRate:ratio(profit,revenue),wasteRate:ratio(wasteAmount,wasteBase)}
 }

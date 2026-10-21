@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode 
 export const inputClass = "app-form-text h-11 w-full rounded-md border border-zinc-800 bg-black px-4 text-sm text-white outline-none transition focus:border-zinc-500 focus:ring-1 focus:ring-white/10 disabled:cursor-not-allowed disabled:opacity-50"
 
 export function PageHead({ eyebrow, title, text, children }: { eyebrow: string; title: string; text: string; children?: ReactNode }) {
-  return <div className="page-head flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"><div className="min-w-0"><div className="text-[10px] font-medium tracking-[0.2em] text-zinc-500">{eyebrow}</div><h1 className="app-page-title mt-2 break-words text-3xl font-semibold tracking-tight text-white">{title}</h1>{text && <p className="mt-2 max-w-3xl text-sm leading-6 text-zinc-500">{text}</p>}</div>{children&&<div className="page-head-actions flex min-w-0 flex-wrap gap-2">{children}</div>}</div>
+  return <div className="page-head flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"><div className="min-w-0"><div className="text-[10px] font-medium tracking-[0.2em] text-zinc-400">{eyebrow}</div><h1 className="app-page-title mt-2 break-words text-3xl font-semibold tracking-tight text-white">{title}</h1>{text && <p className="mt-2 max-w-3xl text-sm leading-6 text-zinc-400">{text}</p>}</div>{children&&<div className="page-head-actions flex min-w-0 flex-wrap gap-2">{children}</div>}</div>
 }
 
 export function PrimaryButton(props: ButtonHTMLAttributes<HTMLButtonElement>) {
@@ -19,11 +19,11 @@ export function DangerButton(props: ButtonHTMLAttributes<HTMLButtonElement>) {
 }
 
 export function Panel({ title, subtitle, className = "", children }: { title?: string; subtitle?: string; className?: string; children: ReactNode }) {
-  return <section className={`premium-panel overflow-hidden rounded-lg border border-zinc-800 bg-[#050505] ${className}`}>{title && <div className="border-b border-zinc-800 px-5 py-4"><h2 className="app-section-title font-medium text-white">{title}</h2>{subtitle && <p className="mt-1 text-xs text-zinc-500">{subtitle}</p>}</div>}{children}</section>
+  return <section className={`premium-panel overflow-hidden rounded-lg border border-zinc-800 bg-[#080808] ${className}`}>{title && <div className="border-b border-zinc-800 px-5 py-4"><h2 className="app-section-title font-medium text-white">{title}</h2>{subtitle && <p className="mt-1 text-xs leading-5 text-zinc-400">{subtitle}</p>}</div>}{children}</section>
 }
 
 export function Field({ label, wide = false, children, hint }: { label: string; wide?: boolean; children: ReactNode; hint?: string }) {
-  return <label className={wide ? "block md:col-span-2" : "block"}><span className="mb-2 block text-xs font-medium text-zinc-400">{label}</span>{children}{hint && <span className="mt-1 block text-[11px] text-zinc-600">{hint}</span>}</label>
+  return <label className={wide ? "block md:col-span-2" : "block"}><span className="mb-2 block text-xs font-medium text-zinc-300">{label}</span>{children}{hint && <span className="mt-1 block text-xs leading-5 text-zinc-400">{hint}</span>}</label>
 }
 
 export function Tabs({ items, active, onChange }: { items: Array<{ id: string; label: string }>; active: string; onChange: (id: string) => void }) {

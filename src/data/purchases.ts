@@ -500,8 +500,9 @@ export async function saveSupplier(input: Supplier): Promise<Supplier> {
 
 export async function deleteSupplier(id: string): Promise<void> {
   if (supabaseConfigured && supabase) {
-    const { error } = await supabase.from("suppliers").delete().eq("id", id);
-    if (error) throw new Error(`供應商無法永久刪除：${error.message}`);
+    const { data, error } = await supabase.from("suppliers").update({ deleted_at: new Date().toISOString(), is_active: false }).eq("id", id).is("deleted_at", null).select("id").maybeSingle();
+    if (error) throw new Error(`供應商無法刪除：${error.message}`);
+    if (!data) throw new Error("找不到供應商，或目前沒有刪除權限");
     return;
   }
   writeJSON(

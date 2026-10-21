@@ -2,8 +2,6 @@ import {
   DEFAULT_SETTINGS,
   DEFAULT_STORES,
   DEFAULT_UNIT_DEFINITIONS,
-  type DataScope,
-  type PermissionModule,
   type Product,
   type ProductCategory,
   type Store,
@@ -407,78 +405,6 @@ export async function getSettings(): Promise<SystemSettings> {
   return mergedSettings(readJSON<Partial<SystemSettings>>(SETTINGS_KEY, {}));
 }
 
-const MODULE_TO_DB: Record<PermissionModule, string> = {
-  dashboard: "dashboard",
-  business: "business_records",
-  purchases: "purchases",
-  waste: "waste_records",
-  fixedCosts: "fixed_costs",
-  variableCosts: "variable_costs",
-  people: "employees",
-  schedule: "schedules",
-  settings: "settings",
-  accounts: "permissions_admin",
-};
-
-const scopeToDb = (scope: DataScope) =>
-  scope === "own"
-    ? "self"
-    : scope === "store"
-      ? "own_store"
-      : scope === "authorized"
-        ? "assigned_stores"
-        : "all";
-
-async function syncRolePermissions(settings: SystemSettings) {
-  if (!supabaseConfigured || !supabase) return;
-  const [
-    { data: roles, error: rolesError },
-    { data: permissions, error: permissionsError },
-  ] = await Promise.all([
-    supabase
-      .from("roles")
-      .select("id,code")
-      .in("code", ["employee", "manager", "admin"]),
-    supabase
-      .from("permissions")
-      .select("id,module_key,action_key")
-      .is("deleted_at", null),
-  ]);
-  if (rolesError) throw rolesError;
-  if (permissionsError) throw permissionsError;
-  const rows: Array<{
-    role_id: string;
-    permission_id: string;
-    allowed: boolean;
-    data_scope: string;
-  }> = [];
-  for (const roleRow of roles ?? []) {
-    const role = String(roleRow.code) as "employee" | "manager" | "admin";
-    for (const permission of permissions ?? []) {
-      const module = (Object.keys(MODULE_TO_DB) as PermissionModule[]).find(
-        (key) => MODULE_TO_DB[key] === permission.module_key,
-      );
-      if (!module) continue;
-      const action = String(
-        permission.action_key,
-      ) as keyof SystemSettings["rolePermissions"][typeof role][typeof module];
-      if (!(action in settings.rolePermissions[role][module])) continue;
-      rows.push({
-        role_id: String(roleRow.id),
-        permission_id: String(permission.id),
-        allowed: Boolean(settings.rolePermissions[role][module][action]),
-        data_scope: scopeToDb(settings.dataScopes[role]),
-      });
-    }
-  }
-  if (rows.length) {
-    const { error } = await supabase
-      .from("role_permissions")
-      .upsert(rows, { onConflict: "role_id,permission_id" });
-    if (error) throw error;
-  }
-}
-
 async function syncUnits(units: UnitDefinition[]) {
   if (!supabaseConfigured || !supabase) return;
   const existing = await loadDbUnits();
@@ -637,31 +563,13 @@ export async function saveSettings(
     unitDefinitions: mergeUnitDefinitions(settings.unitDefinitions),
   };
   if (supabaseConfigured && supabase) {
-    const payload = {
-      setting_key: "system",
-      setting_group: "system",
-      name: "整合管理設定",
-      value: normalized,
-      is_system: true,
-      is_editable: true,
-      is_public: false,
-      updated_at: new Date().toISOString(),
-    };
-    const { error } = syncAdminData
-      ? await supabase
-          .from("app_settings")
-          .upsert(payload, { onConflict: "setting_key" })
-      : await supabase
-          .from("app_settings")
-          .update({ value: normalized, updated_at: payload.updated_at })
-          .eq("setting_key", "system");
+    const { error } = await supabase.rpc("save_system_settings", { p_value: normalized });
     if (error) throw error;
     if (syncAdminData)
       await Promise.all([
         syncUnits(normalized.unitDefinitions),
         syncVariableCategories(normalized),
         syncPurchaseCategories(normalized),
-        syncRolePermissions(normalized),
       ]);
     return getSettings();
   }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Play, Plus, RotateCcw, ShieldCheck, Trash2 } from "lucide-react";
 import {
   Field,
@@ -67,6 +67,7 @@ import defaultBrandLogo from "../assets/sixstar-chicken.png";
 const permissionModules: Array<[PermissionModule, string]> = [
   ["dashboard", "總覽"],
   ["business", "營業紀錄"],
+  ["attendance", "當日出勤"],
   ["purchases", "進貨"],
   ["waste", "報廢"],
   ["fixedCosts", "固定成本"],
@@ -178,6 +179,7 @@ export default function SettingsPage({
   onBrandLogoChange: (src: string) => void;
 }) {
   const managementPermissions = useModulePermissions("settings");
+  const accountsPermissions = useModulePermissions("accounts");
   const businessPermissions = useModulePermissions("business");
   const purchasePermissions = useModulePermissions("purchases");
   const wastePermissions = useModulePermissions("waste");
@@ -187,10 +189,10 @@ export default function SettingsPage({
   const schedulePermissions = useModulePermissions("schedule");
   const hasExportAccess = [businessPermissions, purchasePermissions, wastePermissions, fixedCostPermissions, variableCostPermissions, peoplePermissions, schedulePermissions].some((permission) => permission.view && permission.export);
   const [tab, setTab] = useState(
-    userRole === "super_admin" ? "appearance" : managementPermissions.view ? "dashboard" : "export",
+    userRole === "super_admin" ? "appearance" : managementPermissions.view ? "dashboard" : accountsPermissions.view ? "accounts" : "export",
   );
   const [settings, setSettings] = useState<SystemSettings>(DEFAULT_SETTINGS);
-  const savedSignatures = useRef({
+  const [savedSignatures, setSavedSignatures] = useState({
     settings: "",
     stores: "",
     suppliers: "",
@@ -200,12 +202,14 @@ export default function SettingsPage({
   const [products, setProducts] = useState<Product[]>([]);
   const [persistedProducts, setPersistedProducts] = useState<Product[]>([]);
   const [savingProducts, setSavingProducts] = useState(false);
+  const [savingChanges, setSavingChanges] = useState(false);
   const [productSearch, setProductSearch] = useState("");
   const [unitSearch, setUnitSearch] = useState("");
   const [message, setMessage] = useSystemNoticeState();
   const [inviteEmail, setInviteEmail] = useState("");
   const [initialPassword, setInitialPassword] = useState("");
   const [inviteRole, setInviteRole] = useState<UserRole>("manager");
+  const [inviteStoreIds, setInviteStoreIds] = useState<string[]>([]);
   const [, setInviteMessage] = useSystemNoticeState();
   const [accounts, setAccounts] = useState<AccountAdminRow[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -218,22 +222,23 @@ export default function SettingsPage({
     const loadedStores = await getStores(true);
     setSettings(loadedSettings);
     setStores(loadedStores);
-    savedSignatures.current.settings = JSON.stringify(loadedSettings);
-    savedSignatures.current.stores = JSON.stringify(loadedStores);
+    setSavedSignatures((current) => ({ ...current, settings: JSON.stringify(loadedSettings), stores: JSON.stringify(loadedStores) }));
     setEmployees(await getEmployees());
-    if (userRole === "super_admin") {
+    if (managementPermissions.view) {
       const loadedProducts = await getProducts(true);
       const loadedSuppliers = await getAllSuppliers();
       setProducts(loadedProducts);
       setPersistedProducts(loadedProducts);
       setSuppliers(loadedSuppliers);
-      savedSignatures.current.suppliers = JSON.stringify(loadedSuppliers);
+      setSavedSignatures((current) => ({ ...current, suppliers: JSON.stringify(loadedSuppliers) }));
+    }
+    if (accountsPermissions.view) {
       try {
         const loadedAccounts = (await getAccounts()).filter(
           (account) => account.role !== "super_admin",
         );
         setAccounts(loadedAccounts);
-        savedSignatures.current.accounts = JSON.stringify(loadedAccounts);
+        setSavedSignatures((current) => ({ ...current, accounts: JSON.stringify(loadedAccounts) }));
       } catch {
         setAccounts([]);
       }
@@ -258,57 +263,21 @@ export default function SettingsPage({
     [settings.unitDefinitions],
   );
 
-  useEffect(() => {
-    const signature = JSON.stringify(settings);
-    if (
-      !managementPermissions.update ||
-      !savedSignatures.current.settings ||
-      signature === savedSignatures.current.settings
-    )
-      return;
-    const timer = window.setTimeout(async () => {
-      try {
-        await saveSettings(settings, userRole === "super_admin");
-        savedSignatures.current.settings = signature;
-        setMessage("變更已自動套用");
-      } catch (e) {
-        setMessage(e instanceof Error ? e.message : "自動套用失敗");
-      }
-    }, 850);
-    return () => window.clearTimeout(timer);
-  }, [settings, managementPermissions.update, userRole, setMessage]);
-  useEffect(() => {
-    const signature = JSON.stringify(stores);
-    if (
-      !managementPermissions.update ||
-      !savedSignatures.current.stores ||
-      signature === savedSignatures.current.stores ||
-      stores.some((s) => !s.code.trim() || !s.name.trim())
-    )
-      return;
-    const timer = window.setTimeout(async () => {
-      try {
-        const saved = await Promise.all(stores.map(saveStore));
-        savedSignatures.current.stores = JSON.stringify(saved);
-        setStores(saved);
-        setMessage("門市變更已自動套用");
-      } catch (e) {
-        setMessage(e instanceof Error ? e.message : "門市自動套用失敗");
-      }
-    }, 850);
-    return () => window.clearTimeout(timer);
-  }, [stores, managementPermissions.update, setMessage]);
+  const settingsDirty = Boolean(savedSignatures.settings) && JSON.stringify(settings) !== savedSignatures.settings;
+  const storesDirty = Boolean(savedSignatures.stores) && JSON.stringify(stores) !== savedSignatures.stores;
+  const suppliersDirty = Boolean(savedSignatures.suppliers) && JSON.stringify(suppliers) !== savedSignatures.suppliers;
+  const accountsDirty = Boolean(savedSignatures.accounts) && JSON.stringify(accounts) !== savedSignatures.accounts;
   const savedProducts = persistedProducts;
   const changedProducts = products.filter((product) =>
     product.id.startsWith("product_") ||
     JSON.stringify(product) !== JSON.stringify(savedProducts.find((saved) => saved.id === product.id)),
   );
   useEffect(() => {
-    if (!changedProducts.length) return;
+    if (!changedProducts.length && !settingsDirty && !storesDirty && !suppliersDirty && !accountsDirty) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [changedProducts.length]);
+  }, [changedProducts.length, settingsDirty, storesDirty, suppliersDirty, accountsDirty]);
   const saveProductChanges = async () => {
     if (savingProducts || !changedProducts.length) return;
     const codes = products.map((product) => product.code.trim().toLowerCase()).filter(Boolean);
@@ -348,56 +317,59 @@ export default function SettingsPage({
     setSavingProducts(false);
     setMessage(errors.length ? `已儲存 ${savedCount} 筆；${errors.length} 筆未成功，內容仍保留，可修正後再按儲存：\n${errors.join("\n")}` : `已儲存 ${savedCount} 筆品項變更`);
   };
-  useEffect(() => {
-    const signature = JSON.stringify(suppliers);
-    if (
-      userRole !== "super_admin" ||
-      !savedSignatures.current.suppliers ||
-      signature === savedSignatures.current.suppliers ||
-      suppliers.some((s) => {
-        const previous = (JSON.parse(savedSignatures.current.suppliers) as Supplier[]).find((item) => item.id === s.id);
-        return JSON.stringify(previous) !== JSON.stringify(s) && (!s.name.trim() || !s.category);
-      })
-    )
-      return;
-    const timer = window.setTimeout(async () => {
-      try {
-        const previous = JSON.parse(savedSignatures.current.suppliers) as Supplier[];
-        const saved = await Promise.all(suppliers.map((supplier) =>
-          JSON.stringify(previous.find((item) => item.id === supplier.id)) === JSON.stringify(supplier)
-            ? Promise.resolve(supplier)
-            : saveSupplier(supplier)
-        ));
-        savedSignatures.current.suppliers = JSON.stringify(saved);
+  const saveCurrentTab = async () => {
+    if (savingChanges) return;
+    setSavingChanges(true);
+    try {
+      if (["appearance", "dashboard", "finance", "accounts", "products"].includes(tab) && settingsDirty) {
+        if (!managementPermissions.update) throw new Error("沒有儲存系統設定的權限");
+        const saved = await saveSettings(settings);
+        setSavedSignatures((current) => ({ ...current, settings: JSON.stringify(saved) }));
+        setSettings(saved);
+      }
+      if (tab === "stores" && storesDirty) {
+        if (stores.some((store) => !store.code.trim() || !store.name.trim())) throw new Error("門市代碼與名稱不可空白");
+        const previous = JSON.parse(savedSignatures.stores) as Store[];
+        const saved: Store[] = [];
+        for (const store of stores) {
+          const old = previous.find((item) => item.id === store.id);
+          if (!old && !managementPermissions.create) throw new Error("沒有新增門市的權限");
+          if (old && JSON.stringify(old) !== JSON.stringify(store) && !managementPermissions.update) throw new Error("沒有修改門市的權限");
+          const result = JSON.stringify(old) === JSON.stringify(store) ? store : await saveStore(store);
+          saved.push(result);
+          if (result.id !== store.id) setStores((current) => current.map((item) => item.id === store.id ? result : item));
+          setSavedSignatures((current) => ({ ...current, stores: JSON.stringify([...saved, ...previous.filter((item) => !saved.some((entry) => entry.id === item.id))]) }));
+        }
+        setSavedSignatures((current) => ({ ...current, stores: JSON.stringify(saved) }));
+        setStores(saved);
+      }
+      if (tab === "finance" && suppliersDirty) {
+        if (suppliers.some((supplier) => !supplier.name.trim() || !supplier.category)) throw new Error("請填寫每筆供應商名稱與分類");
+        const previous = JSON.parse(savedSignatures.suppliers) as Supplier[];
+        const saved: Supplier[] = [];
+        for (const supplier of suppliers) {
+          const old = previous.find((item) => item.id === supplier.id);
+          if (!old && !managementPermissions.create) throw new Error("沒有新增供應商的權限");
+          if (old && JSON.stringify(old) !== JSON.stringify(supplier) && !managementPermissions.update) throw new Error("沒有修改供應商的權限");
+          const result = JSON.stringify(old) === JSON.stringify(supplier) ? supplier : await saveSupplier(supplier);
+          saved.push(result);
+          if (result.id !== supplier.id) setSuppliers((current) => current.map((item) => item.id === supplier.id ? result : item));
+          setSavedSignatures((current) => ({ ...current, suppliers: JSON.stringify([...saved, ...previous.filter((item) => !saved.some((entry) => entry.id === item.id))]) }));
+        }
+        setSavedSignatures((current) => ({ ...current, suppliers: JSON.stringify(saved) }));
         setSuppliers(saved);
-        setMessage("供應商變更已自動套用");
-      } catch (e) {
-        setMessage(e instanceof Error ? e.message : "供應商自動套用失敗");
       }
-    }, 850);
-    return () => window.clearTimeout(timer);
-  }, [suppliers, userRole, setMessage]);
-  useEffect(() => {
-    const signature = JSON.stringify(accounts);
-    if (
-      userRole !== "super_admin" ||
-      !savedSignatures.current.accounts ||
-      signature === savedSignatures.current.accounts
-    )
-      return;
-    const timer = window.setTimeout(async () => {
-      try {
-        await Promise.all(accounts.map(saveAccount));
-        savedSignatures.current.accounts = signature;
-        setInviteMessage("帳號與門市權限已自動套用");
-      } catch (e) {
-        setInviteMessage(
-          e instanceof Error ? e.message : "帳號權限自動套用失敗",
-        );
+      if (tab === "accounts" && accountsDirty) {
+        if (!accountsPermissions.update) throw new Error("沒有修改帳號的權限");
+        const previous = JSON.parse(savedSignatures.accounts) as AccountAdminRow[];
+        for (const account of accounts) if (JSON.stringify(previous.find((item) => item.id === account.id)) !== JSON.stringify(account)) await saveAccount(account);
+        setSavedSignatures((current) => ({ ...current, accounts: JSON.stringify(accounts) }));
       }
-    }, 850);
-    return () => window.clearTimeout(timer);
-  }, [accounts, userRole, setInviteMessage]);
+      setMessage("變更已儲存");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "儲存失敗，未完成的變更仍保留");
+    } finally { setSavingChanges(false); }
+  };
   const updateStore = (id: string, patch: Partial<Store>) =>
     setStores((c) => c.map((s) => (s.id === id ? { ...s, ...patch } : s)));
   const updateProduct = (id: string, patch: Partial<Product>) =>
@@ -413,10 +385,13 @@ export default function SettingsPage({
     }));
 
   const removeSupplier = async (supplier: Supplier) => {
-    if (!window.confirm(`刪除供應商「${supplier.name}」？`)) return;
+    if (!managementPermissions.delete) { setMessage("沒有刪除供應商的權限"); return; }
+    if (!window.confirm(`刪除供應商「${supplier.name}」？進貨歷史會保留原供應商名稱。`)) return;
     try {
-      await deleteSupplier(supplier.id);
-      setSuppliers(suppliers.filter((s) => s.id !== supplier.id));
+      if (!supplier.id.startsWith("supplier_")) await deleteSupplier(supplier.id);
+      const remaining = suppliers.filter((s) => s.id !== supplier.id);
+      setSuppliers(remaining);
+      setSavedSignatures((current) => ({ ...current, suppliers: JSON.stringify((JSON.parse(current.suppliers) as Supplier[]).filter((s) => s.id !== supplier.id)) }));
       setMessage("供應商已刪除");
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "刪除失敗");
@@ -553,6 +528,8 @@ export default function SettingsPage({
           ...s.rolePermissions[permissionRole],
           [module]: {
             ...s.rolePermissions[permissionRole][module],
+            ...(action === "view" && !value ? { create: false, update: false, delete: false, export: false } : {}),
+            ...(action !== "view" && value ? { view: true } : {}),
             [action]: value,
           },
         },
@@ -576,13 +553,13 @@ export default function SettingsPage({
         text={
           userRole === "super_admin"
             ? "營運、外觀、門市、品項、帳號與權限集中維護；品項修改後請按「儲存品項變更」。"
-            : "依照你的身分顯示可管理的營運設定；所有變更會自動套用。"
+            : "依照你的權限顯示可管理的設定；修改後請按「儲存變更」。"
         }
       />
 
       <Tabs
         active={tab}
-        onChange={(next) => { if (tab === "products" && next !== tab && changedProducts.length && !window.confirm("品項變更尚未儲存，確定離開嗎？")) return; setTab(next); }}
+        onChange={(next) => { if (next !== tab && ((tab === "products" && (changedProducts.length || settingsDirty)) || (tab === "stores" && storesDirty) || (tab === "finance" && (settingsDirty || suppliersDirty)) || (tab === "accounts" && (settingsDirty || accountsDirty)) || (tab === "appearance" && settingsDirty) || (tab === "dashboard" && settingsDirty)) && !window.confirm("變更尚未儲存，確定離開嗎？")) return; setTab(next); }}
         items={[
           { id: "appearance", label: "外觀" },
           { id: "dashboard", label: "總覽" },
@@ -594,8 +571,8 @@ export default function SettingsPage({
         ].filter(
           (item) => item.id === "export"
             ? hasExportAccess
-            : userRole === "super_admin" ||
-              (managementPermissions.view && (["dashboard", "finance"] as string[]).includes(item.id)),
+            : item.id === "accounts" ? userRole === "super_admin" || accountsPermissions.view
+            : userRole === "super_admin" || managementPermissions.view,
         )}
       />
 
@@ -1710,7 +1687,7 @@ export default function SettingsPage({
           <Panel
             className="xl:col-span-2"
             title="供應商"
-            subtitle="指定分類、食材成本與啟用狀態；名稱和分類填妥後自動儲存。進貨人員只能選擇該分類已啟用的供應商。"
+            subtitle="指定分類、食材成本與啟用狀態；修改後請按「儲存變更」。進貨人員只能選擇該分類已啟用的供應商。"
           >
             <div className="space-y-3 p-5">
               {suppliers.map((supplier) => (
@@ -1816,7 +1793,7 @@ export default function SettingsPage({
         <Panel
           className="mt-5"
           title="門市設定"
-          subtitle="修改後會自動套用；永久刪除若有關聯紀錄，系統會明確提示。"
+          subtitle="修改後請按「儲存變更」；永久刪除若有關聯紀錄，系統會明確提示。"
         >
           <div className="space-y-3 p-5">
             {stores.map((s) => (
@@ -2168,7 +2145,7 @@ export default function SettingsPage({
         </div>
       )}
 
-      {tab === "accounts" && (
+      {tab === "accounts" && userRole === "super_admin" && (
         <div className="mt-5 space-y-5">
           <Panel
             title="權限管理"
@@ -2249,12 +2226,12 @@ export default function SettingsPage({
         </div>
       )}
 
-      {tab === "accounts" && (
+      {tab === "accounts" && accountsPermissions.view && (
         <div className="mt-5 grid gap-5 xl:grid-cols-2">
-          <Panel
+          {accountsPermissions.create && <Panel
             className="xl:col-span-2"
             title="建立登入帳號"
-            subtitle="帳號建立後可立即使用 Email 與初始密碼登入。"
+            subtitle="先選授權門市，帳號建立後即可使用 Email 與初始密碼登入。"
           >
             <div className="grid gap-4 p-6 md:grid-cols-[1fr_1fr_180px_auto]">
               <Field label="Email">
@@ -2296,10 +2273,12 @@ export default function SettingsPage({
                         inviteEmail,
                         initialPassword,
                         inviteRole,
+                        inviteStoreIds,
                       );
                       setInviteMessage("登入帳號已建立");
                       setInviteEmail("");
                       setInitialPassword("");
+                      setInviteStoreIds([]);
                       await load();
                     } catch (e) {
                       setInviteMessage(
@@ -2313,7 +2292,8 @@ export default function SettingsPage({
                 </PrimaryButton>
               </div>
             </div>
-          </Panel>
+            <div className="flex flex-wrap gap-2 px-6 pb-6">{stores.filter((store) => store.active).map((store) => <label key={store.id} className="flex items-center gap-2 rounded-md border border-zinc-800 px-3 py-2 text-sm text-zinc-300"><input type="checkbox" checked={inviteStoreIds.includes(store.id)} onChange={(event) => setInviteStoreIds(event.target.checked ? [...inviteStoreIds, store.id] : inviteStoreIds.filter((id) => id !== store.id))}/>{store.name}</label>)}</div>
+          </Panel>}
           <Panel
             className="xl:col-span-2"
             title="一般帳號門市範圍"
@@ -2334,7 +2314,7 @@ export default function SettingsPage({
                       <div className="self-center text-sm font-medium text-white">
                         {a.email}
                       </div>
-                      <select
+                      <select disabled={!accountsPermissions.update}
                         className={inputClass}
                         value={a.role}
                         onChange={(e) =>
@@ -2347,7 +2327,7 @@ export default function SettingsPage({
                         <option value="manager">店長</option>
                         <option value="admin">管理員</option>
                       </select>
-                      <select
+                      <select disabled={!accountsPermissions.update}
                         className={inputClass}
                         value={a.employeeId ?? ""}
                         onChange={(e) =>
@@ -2366,6 +2346,7 @@ export default function SettingsPage({
                       <label className="flex items-center justify-center gap-2 text-sm text-zinc-300">
                         <input
                           type="checkbox"
+                          disabled={!accountsPermissions.update}
                           checked={a.active}
                           onChange={(e) =>
                             updateAccount(a.id, { active: e.target.checked })
@@ -2373,7 +2354,7 @@ export default function SettingsPage({
                         />
                         啟用
                       </label>
-                      <button
+                      {accountsPermissions.delete && <button
                         onClick={async () => {
                           if (!confirm(`確定刪除 ${a.email}？`)) return;
                           try {
@@ -2389,7 +2370,7 @@ export default function SettingsPage({
                         className="flex items-center justify-center rounded-md border border-red-500/20 text-red-400 hover:bg-red-500/10"
                       >
                         <Trash2 size={15} />
-                      </button>
+                      </button>}
                     </div>
                     <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                       {stores
@@ -2401,6 +2382,7 @@ export default function SettingsPage({
                           >
                             <input
                               type="checkbox"
+                              disabled={!accountsPermissions.update}
                               checked={a.storeIds.includes(s.id)}
                               onChange={(e) =>
                                 updateAccount(a.id, {
@@ -2423,6 +2405,13 @@ export default function SettingsPage({
       )}
 
       {tab === "export" && <ExportDataPanel stores={stores} settings={settings} />}
+
+      {tab !== "export" && (managementPermissions.update || managementPermissions.create || accountsPermissions.update) && (
+        <div className="mt-5 flex flex-wrap items-center justify-end gap-3 rounded-lg border border-zinc-800 bg-[#090909] p-4">
+          <span className="text-sm text-zinc-400">{settingsDirty || storesDirty || suppliersDirty || accountsDirty ? "有尚未儲存的變更" : "變更已儲存"}</span>
+          <PrimaryButton disabled={savingChanges || !(settingsDirty || storesDirty || suppliersDirty || accountsDirty)} onClick={() => void saveCurrentTab()}>{savingChanges ? "儲存中…" : "儲存變更"}</PrimaryButton>
+        </div>
+      )}
 
       {message && (
         <div className="status-pulse mt-5 rounded-md border border-zinc-800 bg-black p-3 text-sm text-zinc-300">

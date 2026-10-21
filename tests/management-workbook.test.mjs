@@ -24,8 +24,8 @@ const loaded = new ExcelJS.Workbook()
 await loaded.xlsx.load(await book.xlsx.writeBuffer())
 assert.deepEqual(loaded.worksheets.map(sheet => sheet.name), ['門市_大業店', '全部門市', '門市績效', '每日營運', '分類與供應商', '營業紀錄', '固定成本'])
 const summary = loaded.getWorksheet('門市_大業店')
-assert.equal(summary.getCell('A1').value, '六星便當｜營運管理報告')
-assert.equal(summary.getCell('A1').fill.fgColor.argb, 'FF18181B')
+assert.equal(summary.getCell('A1').value, '六星便當  營運管理報告')
+assert.equal(summary.getCell('A1').fill.fgColor.argb, 'FFFFFFFF')
 assert.equal(summary.getCell('A5').value, 15200)
 assert.equal(summary.getCell('D5').value, 15200)
 assert.equal(summary.getCell('G5').value, 21000)
@@ -74,7 +74,7 @@ assert.equal(reopened.getWorksheet('門市績效').getCell('B7').value, 3000)
 const completeSources = [
   sources[0],
   { name: '進貨紀錄', headers: ['日期', '門市', '分類', '供應商', '品項', '金額', '食材成本'], rows: [['2026-09-01', '大業店', '食材', '卜蜂', '雞腿', 2000, '是']] },
-  { name: '報廢紀錄', headers: ['日期', '門市', '用途', '品項', '報廢金額'], rows: [['2026-09-01', '大業店', '報廢', '雞腿', 100]] },
+  { name: '報廢紀錄', headers: ['日期', '門市', '用途', '品項', '報廢金額'], rows: [['2026-09-01', '大業店', '報廢', '雞腿', 100], ['2026-09-01', '大業店', '員工餐', '雞腿', 50], ['2026-09-01', '大業店', '瑕疵品', '雞腿', 25], ['2026-09-01', '大業店', '未來新增原因', '雞腿', 10]] },
   sources[1],
   { name: '變動成本', headers: ['日期', '門市', '分類', '金額'], rows: [['2026-09-01', '大業店', '耗材', 300]] },
   { name: '人事成本', headers: ['日期', '門市', '員工', '人事成本'], rows: [['2026-09-01', '大業店', '店長', 500]] },
@@ -86,9 +86,10 @@ const completePerformance = completeReopened.getWorksheet('門市績效')
 assert.equal(completePerformance.getCell('M6').value, 23800)
 assert.equal(completePerformance.getCell('N6').value, -8600)
 assert.equal(completePerformance.getCell('R6').value, 2000 / 15200)
+assert.equal(completePerformance.getCell('P6').value, 185)
 const completeDaily = completeReopened.getWorksheet('每日營運')
 assert.equal(completeDaily.getCell('I6').value, 2000)
-assert.equal(completeDaily.getCell('K6').value, 100)
+assert.equal(completeDaily.getCell('K6').value, 185)
 assert.equal(completeDaily.getCell('O6').value, 3800)
 const categories = completeReopened.getWorksheet('分類與供應商')
 assert.equal(categories.getCell('B6').value, '進貨分類')

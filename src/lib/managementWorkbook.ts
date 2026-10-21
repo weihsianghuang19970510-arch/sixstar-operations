@@ -19,7 +19,7 @@ type ExportOptions = {
 
 type ChartDatum = { label: string; value: number }
 
-const COLORS = ["#18181B", "#B91C1C", "#15803D", "#52525B", "#A1A1AA", "#7F1D1D", "#166534"]
+const COLORS = ["#18181B", "#B91C1C", "#52525B", "#15803D", "#A1A1AA", "#7F1D1D", "#71717A"]
 const MONEY_HEADERS = new Set(["現金", "電子支付", "外送平台", "員工刷餐", "月結客戶", "待結款項", "收入合計", "金額", "單位成本", "報廢金額", "人事成本", "房租", "水費", "電費", "瓦斯", "網路", "電話", "其他", "合計", "月薪", "時薪"])
 
 function byName(sheets: WorkbookSheet[], name: string) {
@@ -314,7 +314,7 @@ function addOperationalAnalysis(workbook: ExcelJS.Workbook, sources: WorkbookShe
     const variableCost = sumColumn(v, "金額"), laborCost = sumColumn(l, "人事成本")
     const hasAllCosts = Boolean(p && f && v && l)
     const days = new Set((b?.rows ?? []).map((row) => String(row[columnIndex(b, "日期")]))).size
-    const wasteCost = sumWhere(w, "用途", ["報廢"], "報廢金額")
+    const wasteCost = sumColumn(w, "報廢金額")
     return [store, b ? revenue : "", b ? days : "", b && days ? revenue / days : "", b ? sumColumn(b, "月結客戶") + sumColumn(b, "待結款項") : "", b && revenue ? (sumColumn(b, "月結客戶") + sumColumn(b, "待結款項")) / revenue : "", p ? purchase : "", p ? foodCostTotal(p) : "", b && p && revenue ? foodCostTotal(p) / revenue : "", f ? fixedCost : "", v ? variableCost : "", l ? laborCost : "", hasAllCosts ? purchase + fixedCost + variableCost + laborCost : "", b && hasAllCosts ? revenue - purchase - fixedCost - variableCost - laborCost : "", b && hasAllCosts && revenue ? (revenue - purchase - fixedCost - variableCost - laborCost) / revenue : "", w ? wasteCost : "", s ? sumColumn(s, "工時") : "", b && p && revenue ? purchase / revenue : "", b && f && revenue ? fixedCost / revenue : "", b && v && revenue ? variableCost / revenue : "", b && l && revenue ? laborCost / revenue : "", b && w && revenue ? wasteCost / revenue : ""] as WorkbookCell[]
   })
   addAnalysisSheet(workbook, "門市績效", context, ["門市", "營業收入", "營業天數", "平均日營收", "未收款額", "未收款占比", "進貨成本", "食材成本", "食材成本率", "固定成本分攤", "變動成本", "人事成本", "已匯出成本合計", "營運餘額", "營運餘額率", "報廢成本", "排班工時", "進貨成本率", "固定成本率", "變動成本率", "人事成本率", "報廢營收比"], comparisonRows, ["未收款占比", "食材成本率", "營運餘額率", "進貨成本率", "固定成本率", "變動成本率", "人事成本率", "報廢營收比"])
@@ -338,7 +338,7 @@ function addOperationalAnalysis(workbook: ExcelJS.Workbook, sources: WorkbookShe
       const variableCost = dailySum(v, day, "金額"), laborCost = dailySum(l, day, "人事成本")
       const cost = purchase + fixedCost + variableCost + laborCost
       const hasAllCosts = Boolean(p && f && v && l)
-      dailyRows.push([day, store, b ? revenue : "", b ? dailySum(b, day, "現金") : "", b ? dailySum(b, day, "電子支付") : "", b ? dailySum(b, day, "外送平台") : "", b ? dailySum(b, day, "員工刷餐") : "", b ? dailySum(b, day, "月結客戶") + dailySum(b, day, "待結款項") : "", p ? purchase : "", p ? dailySum({ ...p, rows: p.rows.filter((row) => String(row[columnIndex(p, "食材成本")]) === "是") }, day, "金額") : "", w ? dailySum({ ...w, rows: w.rows.filter((row) => String(row[columnIndex(w, "用途")]) === "報廢") }, day, "報廢金額") : "", f ? fixedCost : "", v ? variableCost : "", l ? laborCost : "", hasAllCosts ? cost : "", b && hasAllCosts ? revenue - cost : "", b && p && revenue ? dailySum({ ...p, rows: p.rows.filter((row) => String(row[columnIndex(p, "食材成本")]) === "是") }, day, "金額") / revenue : "", s ? dailySum(s, day, "工時") : ""])
+      dailyRows.push([day, store, b ? revenue : "", b ? dailySum(b, day, "現金") : "", b ? dailySum(b, day, "電子支付") : "", b ? dailySum(b, day, "外送平台") : "", b ? dailySum(b, day, "員工刷餐") : "", b ? dailySum(b, day, "月結客戶") + dailySum(b, day, "待結款項") : "", p ? purchase : "", p ? dailySum({ ...p, rows: p.rows.filter((row) => String(row[columnIndex(p, "食材成本")]) === "是") }, day, "金額") : "", w ? dailySum(w, day, "報廢金額") : "", f ? fixedCost : "", v ? variableCost : "", l ? laborCost : "", hasAllCosts ? cost : "", b && hasAllCosts ? revenue - cost : "", b && p && revenue ? dailySum({ ...p, rows: p.rows.filter((row) => String(row[columnIndex(p, "食材成本")]) === "是") }, day, "金額") / revenue : "", s ? dailySum(s, day, "工時") : ""])
     }
   })
   addAnalysisSheet(workbook, "每日營運", context, ["日期", "門市", "營業收入", "現金", "電子支付", "外送平台", "員工刷餐", "月結與待結", "進貨成本", "食材成本", "報廢成本", "固定成本分攤", "變動成本", "人事成本", "已匯出成本合計", "營運餘額", "食材成本率", "排班工時"], dailyRows, ["食材成本率"])
@@ -448,20 +448,21 @@ function card(sheet: ExcelJS.Worksheet, startCol: number, startRow: number, labe
 
 function addSummarySheet(workbook: ExcelJS.Workbook, sheets: WorkbookSheet[], options: ExportOptions, sheetName: string) {
   const sheet = workbook.addWorksheet(sheetName, { views: [{ state: "frozen", ySplit: 3, showGridLines: false }] })
-  sheet.properties.tabColor = { argb: sheetName === "全部門市" ? "FF18181B" : "FF15803D" }
+  sheet.properties.tabColor = { argb: sheetName === "全部門市" ? "FF18181B" : "FFB91C1C" }
   for (let col = 1; col <= 12; col++) sheet.getColumn(col).width = 14
   sheet.properties.defaultRowHeight = 20
   sheet.mergeCells("A1:L1")
   sheet.mergeCells("A2:L2")
-  sheet.getRow(1).height = 42
-  sheet.getRow(2).height = 28
-  sheet.getCell("A1").value = "六星便當｜營運管理報告"
-  sheet.getCell("A1").font = { name: "Arial", size: 23, bold: true, color: { argb: "FFFFFFFF" } }
-  sheet.getCell("A1").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF18181B" } }
+  sheet.getRow(1).height = 34
+  sheet.getRow(2).height = 26
+  sheet.getCell("A1").value = "六星便當  營運管理報告"
+  sheet.getCell("A1").font = { name: "Arial", size: 16, bold: true, color: { argb: "FF18181B" } }
+  sheet.getCell("A1").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFFFFF" } }
+  sheet.getCell("A1").border = { bottom: { style: "medium", color: { argb: "FFB91C1C" } } }
   sheet.getCell("A1").alignment = { vertical: "middle", indent: 1 }
-  sheet.getCell("A2").value = `${options.start} 至 ${options.end}｜${options.storeLabel}｜金額單位：新台幣`
+  sheet.getCell("A2").value = `${options.start} 至 ${options.end}  |  ${options.storeLabel}  |  金額單位：新台幣`
   sheet.getCell("A2").font = { name: "Arial", size: 11, color: { argb: "FF52525B" } }
-  sheet.getCell("A2").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF4F4F5" } }
+  sheet.getCell("A2").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFFFFF" } }
   sheet.getCell("A2").alignment = { vertical: "middle", indent: 1 }
 
   const business = byName(sheets, "營業紀錄")
@@ -488,7 +489,7 @@ function addSummarySheet(workbook: ExcelJS.Workbook, sheets: WorkbookSheet[], op
     const override = options.foodCostSuppliers?.find((item) => item.name === supplier && item.category === category)
     return sum + ((override ? override.include : options.foodCostCategoryLabels.includes(category)) ? numberAt(row, columnIndex(purchases, "金額")) : 0)
   }, 0) ?? 0
-  const wasteCost = sumWhere(waste, "用途", ["報廢"], "報廢金額")
+  const wasteCost = sumColumn(waste, "報廢金額")
   const fixedCost = proratedFixedCost(fixed, options.start, options.end)
   const variableCost = sumColumn(variable, "金額")
   const laborCost = sumColumn(labor, "人事成本")
@@ -575,9 +576,9 @@ export async function buildManagementWorkbook(sheets: WorkbookSheet[], options: 
     dashboardTabs.slice(0, 12).forEach(({ label, name: target }, index) => {
       const cell = sheet.getCell(3, index + 1)
       cell.value = { text: label, hyperlink: `#'${target.replaceAll("'", "''")}'!A1`, tooltip: `查看 ${label} 的數字與圖表` }
-      cell.font = { name: "Arial", size: 10, bold: target === name, color: { argb: target === name ? "FF18181B" : "FF15803D" }, underline: target !== name }
+      cell.font = { name: "Arial", size: 10, bold: target === name, color: { argb: target === name ? "FFFFFFFF" : "FF52525B" }, underline: false }
       cell.alignment = { horizontal: "center", vertical: "middle" }
-      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: target === name ? "FFE4E4E7" : "FFF4F4F5" } }
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: target === name ? "FF18181B" : "FFF4F4F5" } }
     })
   })
   addOperationalAnalysis(workbook, sheets, options, storeLabels)

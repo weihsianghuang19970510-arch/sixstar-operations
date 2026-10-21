@@ -251,7 +251,7 @@ export interface WasteRecord {
   unit: string
   unitCost: number
   totalCost: number
-  reason?: "報廢" | "員工餐" | "檢體"
+  reason?: string
   note: string
   createdAt: ISODateTime
   updatedAt: ISODateTime
@@ -375,6 +375,7 @@ export type PermissionAction = "view" | "create" | "update" | "delete" | "export
 export type PermissionModule =
   | "dashboard"
   | "business"
+  | "attendance"
   | "purchases"
   | "waste"
   | "fixedCosts"
@@ -587,13 +588,13 @@ export const DEFAULT_SETTINGS: SystemSettings = {
   loginUi: { title: "登入營運管理", subtitle: "使用公司 Email 與密碼登入。", operationsLabel: "OPERATIONS" },
   rolePermissions: {
     employee: {
-      dashboard:{view:true,create:false,update:false,delete:false,export:false}, business:{view:true,create:true,update:true,delete:false,export:false}, purchases:{view:true,create:true,update:true,delete:false,export:false}, waste:{view:true,create:true,update:true,delete:false,export:false}, fixedCosts:{view:false,create:false,update:false,delete:false,export:false}, variableCosts:{view:true,create:true,update:true,delete:false,export:false}, people:{view:false,create:false,update:false,delete:false,export:false}, schedule:{view:true,create:false,update:false,delete:false,export:false}, settings:{view:false,create:false,update:false,delete:false,export:false}, accounts:{view:false,create:false,update:false,delete:false,export:false},
+      dashboard:{view:true,create:false,update:false,delete:false,export:false}, business:{view:true,create:true,update:true,delete:false,export:false}, attendance:{view:true,create:false,update:false,delete:false,export:false}, purchases:{view:true,create:true,update:true,delete:false,export:false}, waste:{view:true,create:true,update:true,delete:false,export:false}, fixedCosts:{view:false,create:false,update:false,delete:false,export:false}, variableCosts:{view:true,create:true,update:true,delete:false,export:false}, people:{view:false,create:false,update:false,delete:false,export:false}, schedule:{view:true,create:false,update:false,delete:false,export:false}, settings:{view:false,create:false,update:false,delete:false,export:false}, accounts:{view:false,create:false,update:false,delete:false,export:false},
     },
     manager: {
-      dashboard:{view:true,create:false,update:false,delete:false,export:true}, business:{view:true,create:true,update:true,delete:false,export:true}, purchases:{view:true,create:true,update:true,delete:false,export:true}, waste:{view:true,create:true,update:true,delete:false,export:true}, fixedCosts:{view:true,create:true,update:true,delete:false,export:true}, variableCosts:{view:true,create:true,update:true,delete:false,export:true}, people:{view:true,create:false,update:false,delete:false,export:false}, schedule:{view:true,create:true,update:true,delete:false,export:true}, settings:{view:false,create:false,update:false,delete:false,export:false}, accounts:{view:false,create:false,update:false,delete:false,export:false},
+      dashboard:{view:true,create:false,update:false,delete:false,export:true}, business:{view:true,create:true,update:true,delete:false,export:true}, attendance:{view:true,create:true,update:true,delete:true,export:true}, purchases:{view:true,create:true,update:true,delete:false,export:true}, waste:{view:true,create:true,update:true,delete:false,export:true}, fixedCosts:{view:true,create:true,update:true,delete:false,export:true}, variableCosts:{view:true,create:true,update:true,delete:false,export:true}, people:{view:true,create:false,update:false,delete:false,export:false}, schedule:{view:true,create:true,update:true,delete:false,export:true}, settings:{view:false,create:false,update:false,delete:false,export:false}, accounts:{view:false,create:false,update:false,delete:false,export:false},
     },
     admin: {
-      dashboard:{view:true,create:false,update:false,delete:false,export:true}, business:{view:true,create:true,update:true,delete:true,export:true}, purchases:{view:true,create:true,update:true,delete:true,export:true}, waste:{view:true,create:true,update:true,delete:true,export:true}, fixedCosts:{view:true,create:true,update:true,delete:true,export:true}, variableCosts:{view:true,create:true,update:true,delete:true,export:true}, people:{view:true,create:true,update:true,delete:false,export:true}, schedule:{view:true,create:true,update:true,delete:true,export:true}, settings:{view:false,create:false,update:false,delete:false,export:false}, accounts:{view:false,create:false,update:false,delete:false,export:false},
+      dashboard:{view:true,create:false,update:false,delete:false,export:true}, business:{view:true,create:true,update:true,delete:true,export:true}, attendance:{view:true,create:true,update:true,delete:true,export:true}, purchases:{view:true,create:true,update:true,delete:true,export:true}, waste:{view:true,create:true,update:true,delete:true,export:true}, fixedCosts:{view:true,create:true,update:true,delete:true,export:true}, variableCosts:{view:true,create:true,update:true,delete:true,export:true}, people:{view:true,create:true,update:true,delete:false,export:true}, schedule:{view:true,create:true,update:true,delete:true,export:true}, settings:{view:false,create:false,update:false,delete:false,export:false}, accounts:{view:false,create:false,update:false,delete:false,export:false},
     },
   },
   dataScopes: { employee:"own", manager:"store", admin:"authorized" },

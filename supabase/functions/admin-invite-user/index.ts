@@ -17,13 +17,21 @@ Deno.serve(async (req) => {
     const { data: caller } = await callerClient.auth.getUser()
     if (!caller.user) return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: corsHeaders })
 
-    const { data: allowed, error: permissionError } = await callerClient.rpc("is_super_admin")
-    if (permissionError || !allowed) return new Response(JSON.stringify({ error: "只有超級管理員可以建立帳號" }), { status: 403, headers: corsHeaders })
+    const { data: isOwner } = await callerClient.rpc("is_super_admin")
+    const { data: mayCreate, error: permissionError } = await callerClient.rpc("has_permission", { p_module_key: "permissions_admin", p_action_key: "create" })
+    if (permissionError || (!isOwner && !mayCreate)) return new Response(JSON.stringify({ error: "沒有建立帳號的權限" }), { status: 403, headers: corsHeaders })
     const adminClient = createClient(supabaseUrl, serviceRole)
 
-    const { email, password, role } = await req.json()
+    const { email, password, role, storeIds = [] } = await req.json()
     if (!email || typeof password !== "string" || password.length < 8 || !["admin", "manager", "employee"].includes(role)) {
       return new Response(JSON.stringify({ error: "Invalid payload" }), { status: 400, headers: corsHeaders })
+    }
+    if (!Array.isArray(storeIds) || storeIds.some((id) => typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) || (!isOwner && storeIds.length === 0)) {
+      return new Response(JSON.stringify({ error: "請至少指定一間授權門市" }), { status: 400, headers: corsHeaders })
+    }
+    for (const storeId of storeIds) {
+      const { data: canAssign, error: scopeError } = await callerClient.rpc("can_access_store", { p_store_id: storeId, p_module_key: "permissions_admin", p_action_key: "create" })
+      if (scopeError || !canAssign) return new Response(JSON.stringify({ error: "不能指定權限範圍外的門市" }), { status: 403, headers: corsHeaders })
     }
 
     const { data, error } = await adminClient.auth.admin.createUser({ email: email.trim(), password, email_confirm: true, app_metadata: { role } })
@@ -33,6 +41,10 @@ Deno.serve(async (req) => {
       if (roleError || !roleRow) { await adminClient.auth.admin.deleteUser(data.user.id); throw roleError ?? new Error("找不到指定身分") }
       const { error: profileError } = await adminClient.from("profiles").upsert({ id: data.user.id, full_name: email.split("@")[0], role_id: roleRow.id, is_active: true, deleted_at: null })
       if (profileError) { await adminClient.auth.admin.deleteUser(data.user.id); throw profileError }
+      if (storeIds.length) {
+        const { error: storeError } = await adminClient.from("profile_store_access").insert(storeIds.map((storeId: string, index: number) => ({ profile_id: data.user!.id, store_id: storeId, is_primary: index === 0 })))
+        if (storeError) { await adminClient.auth.admin.deleteUser(data.user.id); throw storeError }
+      }
     }
     return new Response(JSON.stringify({ ok: true }), { headers: corsHeaders })
   } catch (error) {

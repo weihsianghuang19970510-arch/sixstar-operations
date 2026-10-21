@@ -1010,19 +1010,24 @@ textarea {
 .schedule-week-days > button { min-width: 0; }
 .app-primary-button,
 html[data-theme="light"] .app-primary-button {
-  border-color: #52525b !important;
-  background: #090909 !important;
+  border-color: #71717a !important;
+  background: #151515 !important;
   color: #fafafa !important;
-  box-shadow: none !important;
+  box-shadow: inset 3px 0 #22c55e !important;
 }
 .app-primary-button:hover,
 .app-primary-button:active,
 html[data-theme="light"] .app-primary-button:hover,
 html[data-theme="light"] .app-primary-button:active {
-  border-color: #22c55e !important;
-  background: #111814 !important;
+  border-color: #e4e4e7 !important;
+  background: #222225 !important;
   color: #fafafa !important;
 }
+.app-secondary-button { background: #050505; border-color: #3f3f46; }
+.app-secondary-button:hover { background: #141414; border-color: #71717a; }
+.premium-panel table thead th { color: #e4e4e7; font-weight: 600; }
+.premium-panel table tbody tr { transition: background-color 120ms ease; }
+.premium-panel table tbody tr:hover { background-color: rgba(255,255,255,.045); }
 .schedule-month-controls{display:flex;align-items:center;justify-content:space-between;gap:1rem}
 .schedule-month-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.375rem}
 .schedule-month-weekday{text-align:center;font-size:.75rem;color:#a1a1aa;padding:.25rem}

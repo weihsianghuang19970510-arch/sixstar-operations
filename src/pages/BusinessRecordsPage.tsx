@@ -49,6 +49,7 @@ function formatDateTime(value: string | null) {
 
 export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal?: number }) {
   const permissions = useModulePermissions("business")
+  const attendancePermissions = useModulePermissions("attendance")
   const [stores, setStores] = useState<Store[]>([])
   const [records, setRecords] = useState<BusinessRecord[]>([])
   const [form, setForm] = useState<BusinessRecordForm>(blank())
@@ -302,10 +303,10 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
           <Field label="今日收入（自動）" wide><div className="flex h-14 items-center rounded-md border border-zinc-700 bg-black px-4 text-2xl font-semibold text-white">{formatMoney(income)}</div></Field>
           <div className="md:col-span-2 text-xs text-zinc-500">其中月結與待結：{formatMoney(unsettled)}。同一筆銷售只填一個欄位；兩項均計入當日營業額，日後收款時請勿再當作新營收填入。</div>
 
-          <div className="md:col-span-2 overflow-hidden rounded-lg border border-zinc-800 bg-black">
+          {attendancePermissions.view && <div className="md:col-span-2 overflow-hidden rounded-lg border border-zinc-800 bg-black">
             <div className="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3.5">
               <div><div className="text-sm font-medium text-white">當日出勤</div><div className="mt-1 text-[11px] text-zinc-600">排班只作為預帶；儲存後以這裡確認的人員計算實際人事成本。</div></div>
-              <SecondaryButton onClick={() => void openPeople()} disabled={!form.storeId || !form.businessDate}><Plus size={15}/>新增人員</SecondaryButton>
+              {(attendancePermissions.create || attendancePermissions.update) && <SecondaryButton onClick={() => void openPeople()} disabled={!form.storeId || !form.businessDate}><Plus size={15}/>新增人員</SecondaryButton>}
             </div>
 
             {attendance.length === 0 ? <div className="px-5 py-10 text-center text-sm text-zinc-600">目前尚未選擇出勤人員</div> : <div className="divide-y divide-zinc-900">
@@ -313,11 +314,11 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
                 const worked = hoursFor(row)
                 return <div key={row.employeeId} className="px-4 py-4">
                   <div className="flex items-start gap-3">
-                    <button type="button" onClick={() => removeAttendance(row.employeeId)} className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border border-white bg-white text-black transition active:scale-90" title="取消出勤"><Check size={13}/></button>
+                    <button type="button" disabled={row.id ? !attendancePermissions.delete : !attendancePermissions.create} onClick={() => removeAttendance(row.employeeId)} className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border border-white bg-white text-black transition active:scale-90 disabled:cursor-not-allowed disabled:opacity-40" title="取消出勤"><Check size={13}/></button>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><span className="font-medium text-white">{row.employeeName}</span><span className="text-xs text-zinc-500">{row.employeeTypeName}{row.positionName ? ` · ${row.positionName}` : ""}</span>{row.source === "schedule" && <span className="rounded border border-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-600">排班帶入</span>}</div>
                       {row.employeeTypeCode === "part_time" ? <div className="mt-3 max-w-xs">
-                        <Field label="實際時數"><div className="relative"><input className={`${inputClass} pr-14`} type="number" min="0.01" max="23.98" step="0.25" placeholder="例如 8" value={worked ?? ""} onChange={(event) => { const hours = Math.max(0, Number(event.target.value) || 0); updateAttendance(row.employeeId, { actualStartTime: hours > 0 ? "00:00" : "", actualEndTime: hours > 0 ? timeFromHours(hours) : "", crossesMidnight: false, breakMinutes: 0 }) }}/><span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-xs text-zinc-500">小時</span></div></Field>
+                        <Field label="實際時數"><div className="relative"><input disabled={row.id ? !attendancePermissions.update : !attendancePermissions.create} className={`${inputClass} pr-14`} type="number" min="0.01" max="23.98" step="0.25" placeholder="例如 8" value={worked ?? ""} onChange={(event) => { const hours = Math.max(0, Number(event.target.value) || 0); updateAttendance(row.employeeId, { actualStartTime: hours > 0 ? "00:00" : "", actualEndTime: hours > 0 ? timeFromHours(hours) : "", crossesMidnight: false, breakMinutes: 0 }) }}/><span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-xs text-zinc-500">小時</span></div></Field>
                         <div className="mt-2 flex items-center gap-2 text-xs text-zinc-500"><Clock3 size={13}/><span>可輸入小數，例如 7.5</span></div>
                       </div> : <div className="mt-2 text-xs text-zinc-600">正職已確認出勤；如需紀錄實際時間可於人事出勤管理補充。</div>}
                     </div>
@@ -330,7 +331,7 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
               <div><div className="text-xs text-zinc-500">當日人事成本</div>{pendingCostCount > 0 && <div className="mt-1 text-[10px] text-zinc-700">{pendingCostCount} 位新出勤將於儲存後由 Supabase 精算</div>}</div>
               <div className="text-xl font-semibold text-white">{formatMoney(laborPreview)}</div>
             </div>
-          </div>
+          </div>}
 
           <Field label="備註" wide><textarea className={`${inputClass} h-auto min-h-28 py-3`} placeholder="選填" value={form.note} onChange={(event) => { setMessage(""); setForm({ ...form, note: event.target.value }) }} /></Field>
         </>}
