@@ -240,6 +240,7 @@ export default function WastePage() {
                           <option value="員工餐">員工餐</option>
                           <option value="檢體">檢體</option>
                           <option value="瑕疵品">瑕疵品</option>
+                          <option value="測試用">測試用</option>
                         </select>
                       </Field>
                       <Field

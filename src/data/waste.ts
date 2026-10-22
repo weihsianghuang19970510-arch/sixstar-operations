@@ -6,7 +6,7 @@ import { readJSON, subscribeStorage, writeJSON } from "./storage"
 const KEY="sixstar_operations_waste_v2"
 const EVENT="sixstar-waste-updated"
 
-export type WasteReason = "報廢" | "員工餐" | "檢體" | "瑕疵品" | (string & {})
+export type WasteReason = "報廢" | "員工餐" | "檢體" | "瑕疵品" | "測試用" | (string & {})
 export interface WasteForm{wasteDate:string;storeId:string;productId:string;quantity:string;reason:WasteReason;note:string}
 
 const fromRow=(row:Record<string,unknown>):WasteRecord=>({
