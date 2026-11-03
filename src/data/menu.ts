@@ -26,23 +26,28 @@ export async function getMenuItems(): Promise<MenuItem[]> {
 }
 
 export async function saveMenuItem(item: MenuItem): Promise<string> {
-  if (!item.code.trim() || !item.name.trim()) throw new Error("請填寫菜單代碼與名稱")
+  const isExisting = /^[0-9a-f-]{36}$/i.test(item.id)
+  if (!item.name.trim()) throw new Error("請填寫菜單名稱")
+  if (isExisting && !item.code.trim()) throw new Error("既有菜單代碼不可空白")
   if (!item.recipes.length) throw new Error("請至少選擇一項原料")
-  if (new Set(item.recipes.map((r) => r.productId)).size !== item.recipes.length) throw new Error("同一原料不可重複")
+  if (new Set(item.recipes.map((r) => r.productId)).size !== item.recipes.length) throw new Error("同一道菜單的同一原料只需填一次；不同菜單可以共用原料")
   if (item.recipes.some((r) => !Number.isFinite(r.quantityBase) || r.quantityBase <= 0)) throw new Error("每份原料用量須大於 0")
   if (!item.stores.length) throw new Error("請至少設定一間門市的價格")
   if (item.stores.some((p) => !Number.isFinite(p.price) || p.price < 0)) throw new Error("門市售價不可小於 0")
   if (supabaseConfigured && supabase) {
     const { data, error } = await supabase.rpc("save_menu_item", { p_item: {
-      id: /^[0-9a-f-]{36}$/i.test(item.id) ? item.id : null, code: item.code.trim(), name: item.name.trim(), active: item.active,
+      id: isExisting ? item.id : null, code: item.code.trim(), name: item.name.trim(), active: item.active,
       recipes: item.recipes.map((r) => ({ product_id: r.productId, quantity_base: r.quantityBase })),
       stores: item.stores.map((p) => ({ store_id: p.storeId, price: p.price, active: p.active })),
     } })
     if (error) throw error
     return String(data)
   }
-  const id = item.id || uuid()
-  writeJSON(KEY, [...readJSON<MenuItem[]>(KEY, []).filter((r) => r.id !== id), { ...item, id }])
+  const id = isExisting ? item.id : uuid()
+  const previous = readJSON<MenuItem[]>(KEY, [])
+  const nextNumber = Math.max(0,...previous.map((row) => /^M\d+$/.test(row.code) ? Number(row.code.slice(1)) : 0))+1
+  const code = isExisting ? item.code : `M${String(nextNumber).padStart(3,"0")}`
+  writeJSON(KEY, [...previous.filter((r) => r.id !== id), { ...item, id, code }])
   return id
 }
 
