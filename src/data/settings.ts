@@ -293,6 +293,7 @@ function normalizeProduct(
     unitsPerServing: n(input.unitsPerServing) ?? legacyUnitsPerServing,
     unit: input.unit?.trim() || "份",
     referenceCost: Number(input.referenceCost ?? 0),
+    stockDeductionPerMeal: input.stockDeductionPerMeal == null ? null : Number(input.stockDeductionPerMeal),
     active: input.active ?? true,
     defaultPurchaseUnitId: input.defaultPurchaseUnitId,
     costUnitId: input.costUnitId,
@@ -666,7 +667,7 @@ export async function getProducts(includeInactive = false): Promise<Product[]> {
     let query = supabase
       .from("products")
       .select(
-        "id,code,name,category,packaging_spec,units_per_box,units_per_pack,units_per_portion,base_unit_id,reference_cost,is_active",
+        "id,code,name,category,packaging_spec,units_per_box,units_per_pack,units_per_portion,base_unit_id,reference_cost,stock_deduction_per_meal,is_active",
       )
       .is("deleted_at", null)
       .order("sort_order")
@@ -700,6 +701,7 @@ export async function getProducts(includeInactive = false): Promise<Product[]> {
         unitsPerPack: n(row.units_per_pack),
         unitsPerServing: n(row.units_per_portion),
         referenceCost: Number(row.reference_cost ?? 0),
+        stockDeductionPerMeal: row.stock_deduction_per_meal == null ? null : Number(row.stock_deduction_per_meal),
         unit: baseUnit?.name ?? "份",
         active: Boolean(row.is_active),
         costUnitId: baseUnitId,
@@ -826,6 +828,7 @@ export async function saveProduct(input: Product): Promise<Product> {
   if (!next.code || !next.name || !next.unit)
     throw new Error("品項代碼、名稱與單位不可空白");
   if (next.referenceCost < 0) throw new Error("參考成本不可小於 0");
+  if (next.stockDeductionPerMeal != null && (!Number.isFinite(next.stockDeductionPerMeal) || next.stockDeductionPerMeal < 0)) throw new Error("每餐扣庫量須為非負數");
   for (const value of [
     next.unitsPerBox,
     next.unitsPerPack,
@@ -852,6 +855,7 @@ export async function saveProduct(input: Product): Promise<Product> {
       units_per_portion: next.unitsPerServing ?? null,
       base_unit_id: baseUnitId,
       reference_cost: next.referenceCost,
+      stock_deduction_per_meal: next.stockDeductionPerMeal ?? null,
       is_active: next.active,
     };
     const result = isUuid(next.id)

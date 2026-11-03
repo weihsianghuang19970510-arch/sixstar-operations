@@ -1953,7 +1953,7 @@ export default function SettingsPage({
 
           <Panel
             title="公司進貨 / 報廢品項成本資料庫"
-            subtitle="修改後按下方「儲存品項變更」。更換成本單位時，請一併確認參考成本與換算數字。"
+            subtitle="修改後按下方「儲存品項變更」。每餐扣庫量請填基礎單位數；留空則只統計餐數，不自動扣庫。"
           >
             <div className="p-3 pb-0 sm:hidden">
               <input
@@ -1965,7 +1965,7 @@ export default function SettingsPage({
             </div>
             <div className="responsive-data-scroll">
               <fieldset disabled={savingProducts} className="products-editor-content min-w-[1510px] p-3 sm:p-5">
-                <div className="grid grid-cols-[95px_1.5fr_140px_190px_120px_120px_120px_130px_140px_90px_44px] gap-2 px-2 pb-2 text-[11px] text-zinc-500">
+                <div className="grid grid-cols-[95px_1.5fr_140px_190px_120px_120px_120px_130px_140px_120px_90px_44px] gap-2 px-2 pb-2 text-[11px] text-zinc-500">
                   <span>代碼</span>
                   <span>品項</span>
                   <span>分類</span>
@@ -1975,6 +1975,7 @@ export default function SettingsPage({
                   <span>每份用量</span>
                   <span>成本單位</span>
                   <span>參考成本</span>
+                  <span>每餐扣庫量</span>
                   <span>啟用</span>
                   <span />
                 </div>
@@ -1990,7 +1991,7 @@ export default function SettingsPage({
                     .map((p) => (
                       <div
                         key={p.id}
-                        className={`product-editor-row grid grid-cols-[95px_1.5fr_140px_190px_120px_120px_120px_130px_140px_90px_44px] gap-2 rounded-md border bg-[#050505] p-2 ${changedProducts.some((item) => item.id === p.id) ? "border-amber-500/60" : "border-zinc-800"}`}
+                        className={`product-editor-row grid grid-cols-[95px_1.5fr_140px_190px_120px_120px_120px_130px_140px_120px_90px_44px] gap-2 rounded-md border bg-[#050505] p-2 ${changedProducts.some((item) => item.id === p.id) ? "border-amber-500/60" : "border-zinc-800"}`}
                       >
                         <span className="product-mobile-label">代碼</span>
                         <input
@@ -2113,6 +2114,8 @@ export default function SettingsPage({
                             })
                           }
                         />
+                        <span className="product-mobile-label">每餐扣庫量（{p.unit}）</span>
+                        <input className={inputClass} type="number" min="0" step="0.001" placeholder="未設定" aria-label={`${p.name}每餐扣庫量`} value={p.stockDeductionPerMeal ?? ""} onChange={(e) => updateProduct(p.id, { stockDeductionPerMeal: e.target.value === "" ? null : Number(e.target.value) })} />
                         <label className="flex items-center justify-center">
                           <span className="product-mobile-label">啟用</span>
                           <input

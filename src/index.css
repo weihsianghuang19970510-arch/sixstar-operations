@@ -980,7 +980,7 @@ textarea {
 .products-editor-content { min-width: 0 !important; }
 .products-editor-content > .grid,
 .products-editor-content .product-editor-row {
-  grid-template-columns: minmax(64px,.7fr) minmax(120px,1.5fr) minmax(74px,.8fr) minmax(110px,1.2fr) repeat(3,minmax(66px,.7fr)) minmax(70px,.8fr) minmax(80px,.9fr) 44px 110px;
+  grid-template-columns: minmax(64px,.7fr) minmax(120px,1.5fr) minmax(74px,.8fr) minmax(110px,1.2fr) repeat(3,minmax(66px,.7fr)) minmax(70px,.8fr) minmax(80px,.9fr) minmax(85px,.9fr) 44px 110px;
 }
 .product-editor-row input, .product-editor-row select { padding-inline: .5rem; }
 .app-form-text { min-height: max(44px, calc(var(--font-form) + 20px)); }

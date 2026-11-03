@@ -93,7 +93,7 @@ export async function getInventorySnapshot(storeId: string, asOf: string): Promi
     const after = (date: string) => Boolean(count && date > count.countDate && date <= asOf)
     const purchasedSince = purchases.filter((item) => item.storeId === storeId && item.productId === product.id && after(item.purchaseDate)).reduce((sum,item) => sum + Number(item.convertedQuantity ?? 0), 0)
     const wastedSince = waste.filter((item) => item.storeId === storeId && item.productId === product.id && after(item.wasteDate)).reduce((sum,item) => sum + item.quantity, 0)
-    const soldSince = quantities.filter((item) => item.storeId === storeId && item.productId === product.id && after(item.businessDate)).reduce((sum,item) => sum + item.quantity, 0)
+    const soldSince = quantities.filter((item) => item.storeId === storeId && item.productId === product.id && after(item.businessDate)).reduce((sum,item) => sum + item.quantity * (item.stockDeductionPerMeal ?? 0), 0)
     return { productId: product.id, code: product.code, name: product.name, unit: product.unit, countedAt: count?.countDate ?? null, countedQuantity: count?.quantity ?? null, purchasedSince, wastedSince, soldSince, estimatedQuantity: count ? count.quantity + purchasedSince - wastedSince - soldSince : null }
   }).sort(compareProductCodes)
 }

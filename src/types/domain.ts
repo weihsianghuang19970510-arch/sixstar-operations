@@ -226,6 +226,8 @@ export interface Product {
   /** 參考成本所對應的基礎單位，例如 支 / 片 / 份。 */
   unit: string
   referenceCost: number
+  /** 每售出一餐扣除的庫存基礎單位數；空值代表尚未設定，不自動扣庫。 */
+  stockDeductionPerMeal?: number | null
   active: boolean
 
   /** 舊版本欄位僅用於資料遷移；新介面不再顯示或維護。 */
