@@ -14,8 +14,54 @@ export interface InventorySnapshot {
   estimatedQuantity: number | null
 }
 export interface InventoryCountInput { productId: string; quantity: string; note: string }
+export interface InventoryCountHistoryRow {
+  id: string; storeId: string; productId: string; countDate: string; quantity: number; note: string
+  createdAt: string; updatedAt: string; code: string; name: string; unit: string
+}
+export interface InventoryHistoryQuery { storeId: string; start: string; end: string; productSearch: string; page: number; pageSize: number }
 const KEY = "sixstar_operations_inventory_counts_v1"
 interface LocalCount { storeId: string; productId: string; countDate: string; quantity: number; note: string }
+
+export async function getInventoryCountHistory(filters: InventoryHistoryQuery): Promise<{ rows: InventoryCountHistoryRow[]; total: number }> {
+  if (!filters.start || !filters.end || filters.start > filters.end) throw new Error("請選擇有效的查詢日期範圍")
+  const products = await getProducts(true)
+  const productMap = new Map(products.map((product) => [product.id, product]))
+  const term = filters.productSearch.trim().toLocaleLowerCase("zh-TW")
+  const matchingIds = term ? products.filter((product) => `${product.code} ${product.name}`.toLocaleLowerCase("zh-TW").includes(term)).map((product) => product.id) : null
+  if (matchingIds?.length === 0) return { rows: [], total: 0 }
+  const page = Math.max(0, Math.floor(filters.page))
+  const pageSize = Math.min(100, Math.max(1, Math.floor(filters.pageSize)))
+  if (supabaseConfigured && supabase) {
+    let query = supabase.from("inventory_counts")
+      .select("id,store_id,product_id,count_date,quantity,note,created_at,updated_at", { count: "exact" })
+      .gte("count_date", filters.start).lte("count_date", filters.end)
+    if (filters.storeId) query = query.eq("store_id", filters.storeId)
+    if (matchingIds) query = query.in("product_id", matchingIds)
+    const { data, error, count } = await query.order("count_date", { ascending: false })
+      .order("created_at", { ascending: false }).order("id", { ascending: false })
+      .range(page * pageSize, (page + 1) * pageSize - 1)
+    if (error) throw error
+    return {
+      rows: (data ?? []).map((row) => { const product = productMap.get(row.product_id); return {
+        id: row.id, storeId: row.store_id, productId: row.product_id, countDate: row.count_date,
+        quantity: Number(row.quantity), note: row.note ?? "", createdAt: row.created_at, updatedAt: row.updated_at,
+        code: product?.code ?? "已刪除品項", name: product?.name ?? row.product_id, unit: product?.unit ?? "",
+      } }),
+      total: count ?? 0,
+    }
+  }
+  const all = readJSON<LocalCount[]>(KEY, [])
+    .filter((row) => row.countDate >= filters.start && row.countDate <= filters.end && (!filters.storeId || row.storeId === filters.storeId) && (!matchingIds || matchingIds.includes(row.productId)))
+    .sort((a, b) => b.countDate.localeCompare(a.countDate) || a.productId.localeCompare(b.productId))
+  return {
+    total: all.length,
+    rows: all.slice(page * pageSize, (page + 1) * pageSize).map((row) => { const product = productMap.get(row.productId); return {
+      id: `${row.storeId}:${row.productId}:${row.countDate}`, storeId: row.storeId, productId: row.productId,
+      countDate: row.countDate, quantity: row.quantity, note: row.note, createdAt: "", updatedAt: "",
+      code: product?.code ?? "已刪除品項", name: product?.name ?? row.productId, unit: product?.unit ?? "",
+    } }),
+  }
+}
 
 export async function getInventoryCountsForDate(storeId: string, countDate: string): Promise<InventoryCountInput[]> {
   if (supabaseConfigured && supabase) {
