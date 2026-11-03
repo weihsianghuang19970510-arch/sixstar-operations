@@ -6,7 +6,6 @@ import { errorMessage } from "../lib/errors"
 import { deleteBusinessRecord, getBusinessRecords } from "../data/businessRecords"
 import { loadBusinessDay, loadStoreEmployeeOptions, saveBusinessDay, type BusinessDayAttendance, type StoreEmployeeOption } from "../data/businessDay"
 import { getProducts, getStores } from "../data/settings"
-import { getProductQuantitiesForRecords, type ProductQuantity } from "../data/productQuantities"
 import { getMenuItems, getMenuSalesForRecords, type MenuItem, type MenuSale } from "../data/menu"
 import { compareProductCodes } from "../lib/productSort"
 import { useModulePermissions } from "../context/PermissionContext"
@@ -60,7 +59,6 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
   const [menus, setMenus] = useState<MenuItem[]>([])
   const [menuQuantities, setMenuQuantities] = useState<Record<string, string>>({})
   const [existingMenuSales, setExistingMenuSales] = useState<MenuSale[]>([])
-  const [monthlyQuantities, setMonthlyQuantities] = useState<ProductQuantity[]>([])
   const [monthlyMenuSales, setMonthlyMenuSales] = useState<MenuSale[]>([])
   const [productsLoading, setProductsLoading] = useState(false)
   const [form, setForm] = useState<BusinessRecordForm>(blank())
@@ -227,21 +225,13 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
     let cancelled = false
     setProductsLoading(true)
     setLoadError("")
-    void Promise.all([getProductQuantitiesForRecords(filtered.map((record) => record.id)), getMenuSalesForRecords(filtered.map((record) => record.id))])
-      .then(([productRows, menuRows]) => { if (!cancelled) { setMonthlyQuantities(productRows); setMonthlyMenuSales(menuRows) } })
-      .catch((error) => { if (!cancelled) setLoadError(errorMessage(error, "載入品項統計失敗")) })
+    void getMenuSalesForRecords(filtered.map((record) => record.id))
+      .then((menuRows) => { if (!cancelled) setMonthlyMenuSales(menuRows) })
+      .catch((error) => { if (!cancelled) setLoadError(errorMessage(error, "載入菜單統計失敗")) })
       .finally(() => { if (!cancelled) setProductsLoading(false) })
     return () => { cancelled = true }
   }, [tab, filtered])
 
-  const productSummary = useMemo(() => {
-    const summary = new Map<string, { code: string; name: string; unit: string; quantity: number }>()
-    for (const row of monthlyQuantities) {
-      const current = summary.get(row.productId)
-      summary.set(row.productId, { code: row.productCode, name: row.productName, unit: row.unit, quantity: (current?.quantity ?? 0) + row.quantity })
-    }
-    return [...summary.values()].sort(compareProductCodes)
-  }, [monthlyQuantities])
   const menuSummary = useMemo(() => {
     const map = new Map<string,{code:string;name:string;quantity:number;salesAmount:number;foodCost:number}>()
     for (const row of monthlyMenuSales) {
@@ -399,14 +389,6 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
             </div>
           </div>
 
-          <div className="md:col-span-2 overflow-hidden rounded-lg border border-zinc-800 bg-black">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3">
-              <div><div className="text-sm font-medium text-white">直接填寫原料品項（特殊調整）</div><div className="mt-1 text-xs text-zinc-400">菜單銷售請填上方；同一餐不要在此重複填原料。此處適用未建立菜單的舊紀錄與特殊數量。</div></div>
-              <span className="rounded-md border border-zinc-700 px-2 py-1 text-xs text-zinc-300">已填 {Object.values(productQuantities).filter((value) => Number(value) > 0).length} 項</span>
-            </div>
-            <div className="p-4"><Field label="選擇品項"><select className={inputClass} value="" onChange={(event) => { const id = event.target.value; if (id) setProductQuantities((current) => ({ ...current, [id]: current[id] ?? "" })) }}><option value="">請選擇要填寫的品項</option>{products.filter((product) => product.active && !(product.id in productQuantities)).map((product) => <option key={product.id} value={product.id}>{product.code} · {product.name}</option>)}</select></Field></div>
-            <div className="space-y-2 px-4 pb-4">{products.filter((product) => product.id in productQuantities).map((product) => <div key={product.id} className="grid min-w-0 gap-3 rounded-md border border-zinc-800 p-3 sm:grid-cols-[minmax(0,1fr)_150px_auto] sm:items-end"><div className="min-w-0 self-center text-sm text-zinc-200"><span className="font-medium">{product.code}</span> · {product.name}<div className={`mt-1 text-xs ${product.stockDeductionPerMeal == null ? "text-amber-400" : "text-zinc-400"}`}>{product.stockDeductionPerMeal == null ? "尚未設定每餐扣庫量：本筆只統計餐數" : `每餐扣 ${product.stockDeductionPerMeal} ${product.unit} · 預計扣庫 ${(Number(productQuantities[product.id] || 0) * product.stockDeductionPerMeal).toLocaleString("zh-TW")} ${product.unit}`}</div></div><Field label="餐數"><div className="relative"><input className={`${inputClass} pr-12 text-right`} aria-label={`${product.name}餐數`} type="number" inputMode="numeric" min="0" step="1" placeholder="0" value={productQuantities[product.id] ?? ""} onChange={(event) => setProductQuantities((current) => ({ ...current, [product.id]: event.target.value }))} /><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-zinc-400">餐</span></div></Field><SecondaryButton aria-label={`移除${product.name}`} onClick={() => setProductQuantities((current) => { const next = { ...current }; delete next[product.id]; return next })}><X size={15}/>移除</SecondaryButton></div>)}{Object.keys(productQuantities).length === 0 && <div className="rounded-md border border-dashed border-zinc-800 px-4 py-6 text-center text-sm text-zinc-500">尚未選擇品項；不填餐數也可以儲存營業紀錄。</div>}</div>
-          </div>
 
           {attendancePermissions.view && <div className="md:col-span-2 overflow-hidden rounded-lg border border-zinc-800 bg-black">
             <div className="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3.5">
@@ -453,12 +435,10 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
       <div className="overflow-x-auto">{filtered.length === 0 ? <EmptyState text="目前沒有符合條件的營業紀錄"/> : <table className="w-full min-w-[1300px] text-sm"><thead className="bg-[#050505] text-left text-xs text-zinc-500"><tr><th className="px-5 py-4">日期</th><th className="px-5 py-4">門市</th><th className="px-5 py-4 text-right">收入合計</th><th className="px-5 py-4 text-right">現金</th><th className="px-5 py-4 text-right">電子支付</th><th className="px-5 py-4 text-right">外送平台</th><th className="px-5 py-4 text-right">員工刷餐</th><th className="px-5 py-4 text-right">月結客戶</th><th className="px-5 py-4 text-right">待結款項</th><th className="px-5 py-4">備註</th><th className="px-5 py-4 text-right">操作</th></tr></thead><tbody>{filtered.map((record) => <tr key={record.id} className="border-t border-zinc-800 hover:bg-white/[0.02]"><td className="px-5 py-4 text-zinc-300">{record.businessDate}</td><td className="px-5 py-4 text-zinc-200">{storeName(record.storeId)}</td><td className="px-5 py-4 text-right font-medium text-white">{formatMoney(record.revenue)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.cashAmount)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.electronicPaymentAmount)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.deliveryPlatformAmount)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.employeeMealCardAmount)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.monthlyCustomerAmount)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.pendingSettlementAmount)}</td><td className="max-w-64 truncate px-5 py-4 text-zinc-500">{record.note || "—"}</td><td className="px-5 py-4 text-right">{permissions.update && <button onClick={() => edit(record)} className="mr-1 rounded-lg p-2 text-zinc-500 hover:bg-zinc-800 hover:text-white"><Edit3 size={15}/></button>}{permissions.delete && <button onClick={() => void remove(record)} className="rounded-lg p-2 text-zinc-500 hover:bg-red-500/10 hover:text-red-400"><Trash2 size={15}/></button>}</td></tr>)}</tbody></table>}</div>
     </Panel> : null}
 
-    {tab === "products" && <Panel className="mt-5" title="菜單與品項統計" subtitle="菜單售價小計用於核對銷售數量，不再加到已填的營業額；食材成本依儲存當時配方。">
+    {tab === "products" && <Panel className="mt-5" title="菜單統計" subtitle="菜單售價小計用於核對銷售數量，不再加到已填的營業額；食材成本依儲存當時配方。">
       <div className="grid gap-3 border-b border-zinc-800 p-5 sm:grid-cols-[1fr_180px_180px]"><div className="relative"><Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500"/><input className={`${inputClass} pl-11`} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜尋日期、門市、備註..."/></div><input className={inputClass} type="month" value={month} onChange={(event) => setMonth(event.target.value)}/><select className={inputClass} value={storeFilter} onChange={(event) => setStoreFilter(event.target.value)}><option value="">所有門市</option>{stores.map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}</select></div>
       {loadError && <p className="px-5 py-3 text-sm text-red-400">{loadError}</p>}
       <div className="border-b border-zinc-800 p-5"><div className="mb-3 text-sm font-medium text-white">菜單銷售</div>{productsLoading ? <div className="text-sm text-zinc-400">統計中…</div> : menuSummary.length ? <div className="overflow-x-auto"><table className="w-full min-w-[650px] text-sm"><thead className="bg-zinc-950 text-left text-zinc-300"><tr><th className="px-4 py-3">代碼</th><th className="px-4 py-3">菜單</th><th className="px-4 py-3 text-right">餐數</th><th className="px-4 py-3 text-right">售價小計</th><th className="px-4 py-3 text-right">參考食材成本</th><th className="px-4 py-3 text-right">參考毛利</th></tr></thead><tbody>{menuSummary.map((row) => <tr key={row.code} className="border-t border-zinc-800"><td className="px-4 py-3 text-zinc-400">{row.code}</td><td className="px-4 py-3 text-white">{row.name}</td><td className="px-4 py-3 text-right tabular-nums">{row.quantity.toLocaleString("zh-TW")}</td><td className="px-4 py-3 text-right tabular-nums">{formatMoney(row.salesAmount)}</td><td className="px-4 py-3 text-right tabular-nums">{formatMoney(row.foodCost)}</td><td className="px-4 py-3 text-right tabular-nums">{formatMoney(row.salesAmount-row.foodCost)}</td></tr>)}</tbody></table></div> : <div className="text-sm text-zinc-500">查詢期間尚無菜單銷售紀錄</div>}</div>
-      <div className="px-5 pt-5 text-sm font-medium text-white">直接填寫的原料品項（舊紀錄／特殊調整）</div>
-      {productsLoading ? <div className="flex items-center justify-center gap-2 p-8 text-sm text-zinc-400"><Loader2 size={16} className="animate-spin"/>統計中…</div> : <div className="overflow-x-auto"><table className="w-full min-w-[430px] text-sm"><thead className="bg-zinc-950 text-left text-zinc-300"><tr><th className="px-5 py-3">代碼</th><th className="px-5 py-3">品項</th><th className="px-5 py-3 text-right">數量</th></tr></thead><tbody>{products.filter((product) => product.active && !productSummary.some((row) => row.code === product.code)).map((product) => ({ code: product.code, name: product.name, unit: product.unit, quantity: 0 })).concat(productSummary).sort(compareProductCodes).map((row) => <tr key={row.code} className="border-t border-zinc-800"><td className="px-5 py-3 tabular-nums text-zinc-400">{row.code}</td><td className="px-5 py-3 text-zinc-100">{row.name}</td><td className="px-5 py-3 text-right font-medium tabular-nums text-white">{row.quantity.toLocaleString("zh-TW")} {row.unit}</td></tr>)}</tbody></table></div>}
     </Panel>}
 
     {peopleOpen && <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm sm:p-5" onMouseDown={(event) => { if (event.target === event.currentTarget) setPeopleOpen(false) }}>
