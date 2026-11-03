@@ -20,7 +20,7 @@ type ExportOptions = {
 type ChartDatum = { label: string; value: number }
 
 const COLORS = ["#18181B", "#B91C1C", "#52525B", "#15803D", "#A1A1AA", "#7F1D1D", "#71717A"]
-const MONEY_HEADERS = new Set(["現金", "電子支付", "外送平台", "員工刷餐", "月結客戶", "待結款項", "收入合計", "金額", "單位成本", "報廢金額", "人事成本", "房租", "水費", "電費", "瓦斯", "網路", "電話", "其他", "合計", "月薪", "時薪"])
+const MONEY_HEADERS = new Set(["現金", "電子支付", "外送平台", "員工刷餐", "月結客戶", "待結款項", "收入合計", "金額", "本店單價", "單位成本", "報廢金額", "人事成本", "房租", "水費", "電費", "瓦斯", "網路", "電話", "其他", "合計", "月薪", "時薪"])
 
 function byName(sheets: WorkbookSheet[], name: string) {
   return sheets.find((sheet) => sheet.name === name)

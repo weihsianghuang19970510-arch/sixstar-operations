@@ -358,11 +358,11 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
           <Field label="員工刷餐"><input className={inputClass} type="number" min="0" step="0.01" placeholder="0" value={form.employeeMealCardAmount} onChange={(event) => { setMessage(""); setForm({ ...form, employeeMealCardAmount: event.target.value }) }} /></Field>
           <Field label="月結客戶"><input className={inputClass} type="number" min="0" step="0.01" placeholder="0" value={form.monthlyCustomerAmount} onChange={(event) => { setMessage(""); setForm({ ...form, monthlyCustomerAmount: event.target.value }) }} /></Field>
           <Field label="待結款項"><input className={inputClass} type="number" min="0" step="0.01" placeholder="0" value={form.pendingSettlementAmount} onChange={(event) => { setMessage(""); setForm({ ...form, pendingSettlementAmount: event.target.value }) }} /></Field>
-          <Field label="今日收入（自動）" wide><div className="flex h-14 items-center rounded-md border border-zinc-700 bg-black px-4 text-2xl font-semibold text-white">{formatMoney(income)}</div></Field>
-          <div className="md:col-span-2 text-xs text-zinc-500">其中月結與待結：{formatMoney(unsettled)}。同一筆銷售只填一個欄位；兩項均計入當日營業額，日後收款時請勿再當作新營收填入。</div>
+          <Field label="今日營業額（菜單餐數 × 本店售價）" wide><div className="flex h-14 items-center rounded-md border border-zinc-700 bg-black px-4 text-2xl font-semibold text-white">{formatMoney(Object.values(menuQuantities).some((value) => Number(value) > 0) ? menuSubtotal : income)}</div></Field>
+          <div className="md:col-span-2 text-xs text-zinc-400">收款與待結合計 {formatMoney(income)}，其中月結與待結 {formatMoney(unsettled)}。已填菜單餐數時，營業額只依餐數與門市售價計算；收款欄位供對帳，不再重複加進營業額。未填菜單的舊紀錄沿用收款合計。</div>
 
           <div className="md:col-span-2 overflow-hidden rounded-lg border border-zinc-700 bg-black">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3"><div><div className="text-sm font-medium text-white">當日菜單銷售</div><div className="mt-1 text-xs text-zinc-400">依門市選菜單並填餐數；配方成本與扣庫量在儲存時固定。售價小計供核對，不重複加入上方收款。</div></div><span className="text-xs text-zinc-400">已填 {Object.values(menuQuantities).filter((v) => Number(v)>0).length} 項</span></div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3"><div><div className="text-sm font-medium text-white">當日菜單銷售</div><div className="mt-1 text-xs text-zinc-400">選擇本店菜單並填餐數，營業額依本店售價計算；配方成本與扣庫量在儲存時固定。</div></div><span className="text-xs text-zinc-400">已填 {Object.values(menuQuantities).filter((v) => Number(v)>0).length} 項</span></div>
             <div className="p-4"><Field label="選擇菜單"><select className={inputClass} value="" disabled={!form.storeId} onChange={(event) => { const id=event.target.value; if (id) setMenuQuantities((current) => ({...current,[id]:current[id] ?? ""})) }}><option value="">{form.storeId ? "請選擇此門市菜單" : "請先選擇門市"}</option>{menus.filter((menu) => menu.active && menu.stores.some((p) => p.storeId===form.storeId && p.active) && !(menu.id in menuQuantities)).map((menu) => <option key={menu.id} value={menu.id}>{menu.code} · {menu.name}</option>)}</select></Field></div>
             <div className="space-y-2 px-4 pb-4">
               {Object.entries(menuQuantities).map(([id,value]) => {
@@ -385,7 +385,7 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
                 </div>
               })}
               {!Object.keys(menuQuantities).length && <div className="rounded-md border border-dashed border-zinc-800 p-5 text-center text-sm text-zinc-500">尚未選擇菜單；可在系統設定 → 菜單建立品項。</div>}
-              {Object.values(menuQuantities).some((value) => Number(value)>0) && <div className="flex flex-wrap justify-between gap-2 rounded-md border border-zinc-800 bg-[#0b0b0b] px-4 py-3 text-sm"><span className="text-zinc-400">菜單售價小計（核對用）</span><strong className="text-white">{formatMoney(menuSubtotal)}</strong></div>}
+              {Object.values(menuQuantities).some((value) => Number(value)>0) && <div className="flex flex-wrap justify-between gap-2 rounded-md border border-zinc-800 bg-[#0b0b0b] px-4 py-3 text-sm"><span className="text-zinc-400">菜單營業額</span><strong className="text-white">{formatMoney(menuSubtotal)}</strong></div>}
             </div>
           </div>
 

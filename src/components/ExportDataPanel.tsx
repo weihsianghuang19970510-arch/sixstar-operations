@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { Download, Loader2 } from "lucide-react"
 import { useModulePermissions } from "../context/PermissionContext"
 import { getBusinessRecords } from "../data/businessRecords"
+import { getMenuSalesForRecords } from "../data/menu"
 import { getLaborCostRows } from "../data/attendance"
 import { getEmployees } from "../data/employees"
 import { getFixedCosts, totalFixedCost } from "../data/fixedCosts"
@@ -75,6 +76,25 @@ export default function ExportDataPanel({ stores, settings }: { stores: Store[];
         if (id === "business") {
           const rows = (await getBusinessRecords({ start, end })).filter((r) => inStore(r.storeId))
           sheets.push({ name: exportLabels[id], headers: ["日期","門市","現金","電子支付","外送平台","員工刷餐","月結客戶","待結款項","收入合計","備註"], rows: rows.map((r) => [r.businessDate,storeName(r.storeId),r.cashAmount,r.electronicPaymentAmount,r.deliveryPlatformAmount,r.employeeMealCardAmount,r.monthlyCustomerAmount,r.pendingSettlementAmount,r.revenue,r.note]) })
+          const sales = await getMenuSalesForRecords(rows.map((row) => row.id))
+          sales.sort((a,b) => a.businessDate.localeCompare(b.businessDate) || storeName(a.storeId).localeCompare(storeName(b.storeId),"zh-TW") || a.code.localeCompare(b.code,undefined,{numeric:true}))
+          const daily = new Map<string,{date:string;store:string;quantity:number;amount:number}>()
+          const byStore = new Map<string,{days:Set<string>;quantity:number;amount:number}>()
+          for (const sale of sales) {
+            const key = `${sale.businessDate}:${sale.storeId}`
+            const current = daily.get(key) ?? { date:sale.businessDate,store:storeName(sale.storeId),quantity:0,amount:0 }
+            current.quantity += sale.quantity
+            current.amount += sale.quantity * sale.unitPrice
+            daily.set(key,current)
+            const summary = byStore.get(current.store) ?? { days:new Set<string>(),quantity:0,amount:0 }
+            summary.days.add(sale.businessDate)
+            summary.quantity += sale.quantity
+            summary.amount += sale.quantity * sale.unitPrice
+            byStore.set(current.store,summary)
+          }
+          sheets.push({ name:"菜單銷售明細", headers:["日期","門市","菜單代碼","菜單品項","餐數","本店單價","金額"], rows:sales.map((sale)=>[sale.businessDate,storeName(sale.storeId),sale.code,sale.name,sale.quantity,sale.unitPrice,sale.quantity*sale.unitPrice]) })
+          sheets.push({ name:"每日菜單合計", headers:["日期","門市","總餐數","金額"], rows:[...daily.values()].map((row)=>[row.date,row.store,row.quantity,row.amount]) })
+          sheets.push({ name:"門市菜單合計", headers:["門市","有銷售天數","總餐數","金額"], rows:[...byStore].map(([store,row])=>[store,row.days.size,row.quantity,row.amount]) })
         }
         if (id === "purchases") {
           const rows = (await getPurchases({ start, end })).filter((r) => inStore(r.storeId))
@@ -114,7 +134,7 @@ export default function ExportDataPanel({ stores, settings }: { stores: Store[];
         foodCostSuppliers: suppliersForReport.map((supplier) => ({ name: supplier.name, category: settings.purchaseCategoryDefinitions.find((category) => category.id === supplier.category)?.name ?? supplier.category ?? "", include: Boolean(supplier.countsAsFoodCost) })),
         wasteRatioBasis: settings.wasteRatioBasis,
       })
-      setMessage(`已匯出門市儀表板、每日營運、門市績效、分類與供應商分析，以及 ${sheets.length} 個明細工作表。`)
+      setMessage(`已匯出門市儀表板、每日營運、門市績效、菜單銷售明細與每日菜單合計等 ${sheets.length} 個工作表。`)
     } catch (error) {
       setMessage(error instanceof Error ? `匯出失敗：${error.message}` : "匯出失敗")
     } finally { setExporting(false) }

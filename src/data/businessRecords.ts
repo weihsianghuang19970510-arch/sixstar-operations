@@ -3,6 +3,8 @@ import { supabase, supabaseConfigured } from "../lib/supabase"
 import { readJSON, subscribeStorage, writeJSON } from "./storage"
 import { deleteLocalBusinessProductQuantities } from "./productQuantities"
 import { deleteLocalMenuSales } from "./menu"
+import { getMenuSalesForRecords } from "./menu"
+import { withMenuRevenue } from "../lib/menuRevenue"
 
 const KEY = "sixstar_operations_business_records_v2"
 const EVENT = "sixstar-business-updated"
@@ -19,9 +21,13 @@ export async function getBusinessRecords(range?: { start: string; end: string })
     if (range) query = query.gte("business_date", range.start).lte("business_date", range.end)
     const { data, error } = await query.order("business_date", { ascending: false }).order("created_at", { ascending: false })
     if (error) throw error
-    return (data ?? []).map((row) => fromRow(row as Record<string, unknown>))
+    const records = (data ?? []).map((row) => fromRow(row as Record<string, unknown>))
+    const sales = await getMenuSalesForRecords(records.map((record) => record.id))
+    return withMenuRevenue(records, sales)
   }
-  return readJSON<BusinessRecord[]>(KEY, []).filter((record)=>!range||(record.businessDate>=range.start&&record.businessDate<=range.end)).map((record) => ({ ...record, deliveryPlatformAmount: Number(record.deliveryPlatformAmount ?? 0), employeeMealCardAmount: Number(record.employeeMealCardAmount ?? 0), monthlyCustomerAmount: Number(record.monthlyCustomerAmount ?? 0), pendingSettlementAmount: Number(record.pendingSettlementAmount ?? 0), revenue: Number(record.cashAmount) + Number(record.electronicPaymentAmount) + Number(record.deliveryPlatformAmount ?? 0) + Number(record.employeeMealCardAmount ?? 0) + Number(record.monthlyCustomerAmount ?? 0) + Number(record.pendingSettlementAmount ?? 0) })).sort((a,b) => b.businessDate.localeCompare(a.businessDate) || b.createdAt.localeCompare(a.createdAt))
+  const records = readJSON<BusinessRecord[]>(KEY, []).filter((record)=>!range||(record.businessDate>=range.start&&record.businessDate<=range.end)).map((record) => ({ ...record, deliveryPlatformAmount: Number(record.deliveryPlatformAmount ?? 0), employeeMealCardAmount: Number(record.employeeMealCardAmount ?? 0), monthlyCustomerAmount: Number(record.monthlyCustomerAmount ?? 0), pendingSettlementAmount: Number(record.pendingSettlementAmount ?? 0), revenue: Number(record.cashAmount) + Number(record.electronicPaymentAmount) + Number(record.deliveryPlatformAmount ?? 0) + Number(record.employeeMealCardAmount ?? 0) + Number(record.monthlyCustomerAmount ?? 0) }))
+  const sales = await getMenuSalesForRecords(records.map((record) => record.id))
+  return withMenuRevenue(records, sales).sort((a,b) => b.businessDate.localeCompare(a.businessDate) || b.createdAt.localeCompare(a.createdAt))
 }
 
 function validate(form: BusinessRecordForm): void {

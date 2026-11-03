@@ -38,7 +38,7 @@ function calculateFromSnapshot(snapshot:Snapshot,range:DateRange,storeIds:string
   const selected=(id:string|undefined)=>storeIds.length===0||!!id&&storeIds.includes(id)
   const activeBusiness=business.filter(r=>inRange(r.businessDate,range)&&selected(r.storeId))
   const businessDayKeys=new Set(activeBusiness.map(r=>`${r.businessDate}:${r.storeId}`))
-  const revenue=activeBusiness.reduce((s,r)=>s+r.cashAmount+r.electronicPaymentAmount+(r.deliveryPlatformAmount??0)+(r.employeeMealCardAmount??0)+(r.monthlyCustomerAmount??0)+(r.pendingSettlementAmount??0),0)
+  const revenue=activeBusiness.reduce((s,r)=>s+r.revenue,0)
   const p=purchases.filter(r=>inRange(r.purchaseDate,range)&&selected(r.storeId))
   const isFood=(r:(typeof p)[number])=>suppliers.find(s=>s.name===r.supplierName&&s.category===r.category)?.countsAsFoodCost??settings.foodCostCategories.includes(r.category)
   const purchaseTotal=p.reduce((s,r)=>s+r.amount,0),foodCost=p.filter(isFood).reduce((s,r)=>s+r.amount,0),packagingCost=p.filter(r=>r.category==="packaging"&&!isFood(r)).reduce((s,r)=>s+r.amount,0),otherPurchases=Math.max(0,purchaseTotal-foodCost-packagingCost)
