@@ -38,6 +38,7 @@ import { applyMotionSettings } from "../lib/motion";
 import { applyTypographySettings, FONT_PRESETS } from "../lib/typography";
 import { useModulePermissions } from "../context/PermissionContext";
 import ExportDataPanel from "../components/ExportDataPanel";
+import MenuSettingsPanel from "../components/MenuSettingsPanel";
 import {
   DEFAULT_SETTINGS,
   PRODUCT_CATEGORY_LABELS,
@@ -75,6 +76,7 @@ const permissionModules: Array<[PermissionModule, string]> = [
   ["people", "人員"],
   ["schedule", "排班"],
   ["settings", "系統設定"],
+  ["menu", "菜單品項"],
   ["accounts", "帳號管理"],
 ];
 const permissionActions: Array<[PermissionAction, string]> = [
@@ -179,6 +181,7 @@ export default function SettingsPage({
   onBrandLogoChange: (src: string) => void;
 }) {
   const managementPermissions = useModulePermissions("settings");
+  const menuPermissions = useModulePermissions("menu");
   const accountsPermissions = useModulePermissions("accounts");
   const businessPermissions = useModulePermissions("business");
   const purchasePermissions = useModulePermissions("purchases");
@@ -189,7 +192,7 @@ export default function SettingsPage({
   const schedulePermissions = useModulePermissions("schedule");
   const hasExportAccess = [businessPermissions, purchasePermissions, wastePermissions, fixedCostPermissions, variableCostPermissions, peoplePermissions, schedulePermissions].some((permission) => permission.view && permission.export);
   const [tab, setTab] = useState(
-    userRole === "super_admin" ? "appearance" : managementPermissions.view ? "dashboard" : accountsPermissions.view ? "accounts" : "export",
+    userRole === "super_admin" ? "appearance" : managementPermissions.view ? "dashboard" : menuPermissions.view ? "menu" : accountsPermissions.view ? "accounts" : "export",
   );
   const [settings, setSettings] = useState<SystemSettings>(DEFAULT_SETTINGS);
   const [savedSignatures, setSavedSignatures] = useState({
@@ -566,12 +569,14 @@ export default function SettingsPage({
           { id: "finance", label: "成本" },
           { id: "stores", label: "門市" },
           { id: "products", label: "品項" },
+          { id: "menu", label: "菜單" },
           { id: "export", label: "資料匯出" },
           { id: "accounts", label: "權限管理" },
         ].filter(
           (item) => item.id === "export"
             ? hasExportAccess
             : item.id === "accounts" ? userRole === "super_admin" || accountsPermissions.view
+            : item.id === "menu" ? menuPermissions.view
             : userRole === "super_admin" || managementPermissions.view,
         )}
       />
@@ -1850,6 +1855,8 @@ export default function SettingsPage({
           </div>
         </Panel>
       )}
+
+      {menuPermissions.view && <div className={tab === "menu" ? "" : "hidden"}><MenuSettingsPanel /></div>}
 
       {tab === "products" && (
         <div className="mt-5 space-y-5">

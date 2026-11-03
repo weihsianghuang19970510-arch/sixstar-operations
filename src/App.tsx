@@ -68,7 +68,7 @@ export default function App(){
  const toggleTheme=()=>setTheme(current=>current==="dark"?"light":"dark")
 
  const allowed=(module:PermissionModule)=>user?can(user,settings,module,"view"):false
- const canAccessManagement=Boolean(user&&(can(user,settings,"settings","view")||can(user,settings,"accounts","view")||exportModules.some(module=>can(user,settings,module,"view")&&can(user,settings,module,"export"))))
+ const canAccessManagement=Boolean(user&&(can(user,settings,"settings","view")||can(user,settings,"menu","view")||can(user,settings,"accounts","view")||exportModules.some(module=>can(user,settings,module,"view")&&can(user,settings,module,"export"))))
  const navigate=(target:string)=>{
    const next=target as Page
    const item=desktopNav.find(i=>i.id===next)

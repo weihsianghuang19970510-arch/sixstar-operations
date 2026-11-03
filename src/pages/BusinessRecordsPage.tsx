@@ -7,6 +7,7 @@ import { deleteBusinessRecord, getBusinessRecords } from "../data/businessRecord
 import { loadBusinessDay, loadStoreEmployeeOptions, saveBusinessDay, type BusinessDayAttendance, type StoreEmployeeOption } from "../data/businessDay"
 import { getProducts, getStores } from "../data/settings"
 import { getProductQuantitiesForRecords, type ProductQuantity } from "../data/productQuantities"
+import { getMenuItems, getMenuSalesForRecords, type MenuItem, type MenuSale } from "../data/menu"
 import { compareProductCodes } from "../lib/productSort"
 import { useModulePermissions } from "../context/PermissionContext"
 import { currentMonthLocal, formatMoney, parseMoney, todayLocalISO, type BusinessRecord, type BusinessRecordForm, type Product, type Store } from "../types/domain"
@@ -56,7 +57,11 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
   const [records, setRecords] = useState<BusinessRecord[]>([])
   const [products, setProducts] = useState<Product[]>([])
   const [productQuantities, setProductQuantities] = useState<Record<string, string>>({})
+  const [menus, setMenus] = useState<MenuItem[]>([])
+  const [menuQuantities, setMenuQuantities] = useState<Record<string, string>>({})
+  const [existingMenuSales, setExistingMenuSales] = useState<MenuSale[]>([])
   const [monthlyQuantities, setMonthlyQuantities] = useState<ProductQuantity[]>([])
+  const [monthlyMenuSales, setMonthlyMenuSales] = useState<MenuSale[]>([])
   const [productsLoading, setProductsLoading] = useState(false)
   const [form, setForm] = useState<BusinessRecordForm>(blank())
   const [attendance, setAttendance] = useState<BusinessDayAttendance[]>([])
@@ -85,15 +90,17 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
     pendingSettlementAmount: form.pendingSettlementAmount,
     note: form.note,
     productQuantities: Object.entries(productQuantities).filter(([, value]) => Number(value) > 0).sort(([a], [b]) => a.localeCompare(b)),
+    menuQuantities: Object.entries(menuQuantities).filter(([, value]) => Number(value) > 0).sort(([a], [b]) => a.localeCompare(b)),
     attendance: attendanceSignature(attendance),
-  }), [form.cashAmount, form.electronicPaymentAmount, form.deliveryPlatformAmount, form.employeeMealCardAmount, form.monthlyCustomerAmount, form.pendingSettlementAmount, form.note, attendance, productQuantities])
+  }), [form.cashAmount, form.electronicPaymentAmount, form.deliveryPlatformAmount, form.employeeMealCardAmount, form.monthlyCustomerAmount, form.pendingSettlementAmount, form.note, attendance, productQuantities, menuQuantities])
   const dirty = Boolean(baselineSignature) && currentSignature !== baselineSignature
 
   const loadRecordsAndStores = async () => {
-    const [storeList, recordList, productList] = await Promise.all([getStores(), getBusinessRecords(), getProducts(true)])
+    const [storeList, recordList, productList, menuList] = await Promise.all([getStores(), getBusinessRecords(), getProducts(true), getMenuItems()])
     setStores(storeList)
     setRecords(recordList)
     setProducts(productList)
+    setMenus(menuList)
     setForm((current) => current.storeId || storeList.length !== 1 ? current : { ...current, storeId: storeList[0].id })
   }
 
@@ -108,6 +115,8 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
     setForm((current) => ({ ...blank(), storeId: current.storeId }))
     setAttendance([])
     setProductQuantities({})
+    setMenuQuantities({})
+    setExistingMenuSales([])
     setMode("create")
     setLastUpdatedAt(null)
     setMessage("")
@@ -146,6 +155,8 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
       setForm(nextForm)
       setAttendance(nextAttendance)
       setProductQuantities(loaded.productQuantities)
+      setMenuQuantities(loaded.menuQuantities)
+      setExistingMenuSales(loaded.menuSales)
       setMode(loaded.mode)
       setLastUpdatedAt(loaded.business.updatedAt)
       setBaselineSignature(JSON.stringify({
@@ -157,6 +168,7 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
         pendingSettlementAmount: nextForm.pendingSettlementAmount,
         note: nextForm.note,
         productQuantities: Object.entries(loaded.productQuantities).filter(([, value]) => Number(value) > 0).sort(([a], [b]) => a.localeCompare(b)),
+        menuQuantities: Object.entries(loaded.menuQuantities).filter(([, value]) => Number(value) > 0).sort(([a], [b]) => a.localeCompare(b)),
         attendance: attendanceSignature(nextAttendance),
       }))
     } catch (error) {
@@ -178,11 +190,19 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
     setBaselineSignature("")
     setAttendance([])
     setProductQuantities({})
+    setMenuQuantities({})
+    setExistingMenuSales([])
     setForm((current) => ({ ...current, businessDate: nextDate, storeId: nextStoreId, cashAmount: "", electronicPaymentAmount: "", deliveryPlatformAmount: "", employeeMealCardAmount: "", monthlyCustomerAmount: "", pendingSettlementAmount: "", note: "" }))
   }
 
   const storeName = (id: string) => stores.find((store) => store.id === id)?.name ?? id
   const income = parseMoney(form.cashAmount) + parseMoney(form.electronicPaymentAmount) + parseMoney(form.deliveryPlatformAmount) + parseMoney(form.employeeMealCardAmount) + parseMoney(form.monthlyCustomerAmount) + parseMoney(form.pendingSettlementAmount)
+  const menuSubtotal = Object.entries(menuQuantities).reduce((total,[id,value]) => {
+    const menu=menus.find((item) => item.id===id)
+    const saved=existingMenuSales.find((item) => item.menuItemId===id)
+    const price=saved && saved.quantity===Number(value) ? saved.unitPrice : menu?.stores.find((item) => item.storeId===form.storeId && item.active)?.price ?? saved?.unitPrice ?? 0
+    return total+Number(value || 0)*price
+  },0)
   const unsettled = parseMoney(form.monthlyCustomerAmount) + parseMoney(form.pendingSettlementAmount)
   const laborPreview = attendance.reduce((sum, row) => {
     if (row.laborCost == null) return sum
@@ -207,8 +227,8 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
     let cancelled = false
     setProductsLoading(true)
     setLoadError("")
-    void getProductQuantitiesForRecords(filtered.map((record) => record.id))
-      .then((rows) => { if (!cancelled) setMonthlyQuantities(rows) })
+    void Promise.all([getProductQuantitiesForRecords(filtered.map((record) => record.id)), getMenuSalesForRecords(filtered.map((record) => record.id))])
+      .then(([productRows, menuRows]) => { if (!cancelled) { setMonthlyQuantities(productRows); setMonthlyMenuSales(menuRows) } })
       .catch((error) => { if (!cancelled) setLoadError(errorMessage(error, "載入品項統計失敗")) })
       .finally(() => { if (!cancelled) setProductsLoading(false) })
     return () => { cancelled = true }
@@ -222,6 +242,16 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
     }
     return [...summary.values()].sort(compareProductCodes)
   }, [monthlyQuantities])
+  const menuSummary = useMemo(() => {
+    const map = new Map<string,{code:string;name:string;quantity:number;salesAmount:number;foodCost:number}>()
+    for (const row of monthlyMenuSales) {
+      const previous=map.get(row.menuItemId)
+      map.set(row.menuItemId,{code:row.code,name:row.name,quantity:(previous?.quantity ?? 0)+row.quantity,
+        salesAmount:(previous?.salesAmount ?? 0)+row.quantity*row.unitPrice,
+        foodCost:(previous?.foodCost ?? 0)+row.quantity*row.unitFoodCost})
+    }
+    return [...map.values()].sort(compareProductCodes)
+  },[monthlyMenuSales])
 
   const updateAttendance = (employeeId: string, patch: Partial<BusinessDayAttendance>) => {
     setMessage("")
@@ -281,7 +311,7 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
       setSaving(true)
       setMessage("")
       setLoadError("")
-      const result = await saveBusinessDay(form, attendance, productQuantities)
+      const result = await saveBusinessDay(form, attendance, productQuantities, menuQuantities)
       setMessage(result.saveMode === "updated" ? "✓ 已更新" : "✓ 已儲存")
       await Promise.all([loadSelectedDay(form.businessDate, form.storeId), loadRecordsAndStores()])
     } catch (error) {
@@ -298,6 +328,8 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
     setForm({ businessDate: record.businessDate, storeId: record.storeId, cashAmount: "", electronicPaymentAmount: "", deliveryPlatformAmount: "", employeeMealCardAmount: "", monthlyCustomerAmount: "", pendingSettlementAmount: "", note: "" })
     setAttendance([])
     setProductQuantities({})
+    setMenuQuantities({})
+    setExistingMenuSales([])
     setTab("add")
   }
 
@@ -321,7 +353,7 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
     }} items={[
       ...(permissions.create || permissions.update ? [{ id: "add", label: "營業填寫" }] : []),
       { id: "records", label: `紀錄查詢${records.length ? ` (${records.length})` : ""}` },
-      { id: "products", label: "品項統計" },
+      { id: "products", label: "菜單統計" },
     ]} />
 
     {tab === "add" ? <Panel className="mt-5" title={mode === "update" ? "營業紀錄" : "新增營業紀錄"} subtitle={mode === "update" && lastUpdatedAt ? `已建立 · 最後更新 ${formatDateTime(lastUpdatedAt)}` : "選擇日期與門市後，系統會自動檢查是否已有紀錄。"}>
@@ -339,9 +371,37 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
           <Field label="今日收入（自動）" wide><div className="flex h-14 items-center rounded-md border border-zinc-700 bg-black px-4 text-2xl font-semibold text-white">{formatMoney(income)}</div></Field>
           <div className="md:col-span-2 text-xs text-zinc-500">其中月結與待結：{formatMoney(unsettled)}。同一筆銷售只填一個欄位；兩項均計入當日營業額，日後收款時請勿再當作新營收填入。</div>
 
+          <div className="md:col-span-2 overflow-hidden rounded-lg border border-zinc-700 bg-black">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3"><div><div className="text-sm font-medium text-white">當日菜單銷售</div><div className="mt-1 text-xs text-zinc-400">依門市選菜單並填餐數；配方成本與扣庫量在儲存時固定。售價小計供核對，不重複加入上方收款。</div></div><span className="text-xs text-zinc-400">已填 {Object.values(menuQuantities).filter((v) => Number(v)>0).length} 項</span></div>
+            <div className="p-4"><Field label="選擇菜單"><select className={inputClass} value="" disabled={!form.storeId} onChange={(event) => { const id=event.target.value; if (id) setMenuQuantities((current) => ({...current,[id]:current[id] ?? ""})) }}><option value="">{form.storeId ? "請選擇此門市菜單" : "請先選擇門市"}</option>{menus.filter((menu) => menu.active && menu.stores.some((p) => p.storeId===form.storeId && p.active) && !(menu.id in menuQuantities)).map((menu) => <option key={menu.id} value={menu.id}>{menu.code} · {menu.name}</option>)}</select></Field></div>
+            <div className="space-y-2 px-4 pb-4">
+              {Object.entries(menuQuantities).map(([id,value]) => {
+                const menu=menus.find((item) => item.id===id)
+                const saved=existingMenuSales.find((item) => item.menuItemId===id)
+                const active=Boolean(menu?.active && menu.stores.some((p) => p.storeId===form.storeId && p.active))
+                const count=Number(value || 0)
+                const unchanged=Boolean(saved && saved.quantity===count)
+                const price=unchanged ? saved?.unitPrice ?? 0 : active ? menu?.stores.find((p) => p.storeId===form.storeId)?.price ?? 0 : saved?.unitPrice ?? 0
+                const foodCost=unchanged ? saved?.unitFoodCost ?? 0 : active ? menu?.recipes.reduce((sum,r) => sum+r.quantityBase*(products.find((p) => p.id===r.productId)?.referenceCost ?? 0),0) ?? 0 : saved?.unitFoodCost ?? 0
+                const name=menu?.name ?? saved?.name ?? "已刪除菜單"
+                return <div key={id} className="grid gap-3 rounded-md border border-zinc-800 p-3 sm:grid-cols-[minmax(0,1fr)_150px_auto] sm:items-end">
+                  <div className="min-w-0 text-sm text-white"><strong>{menu?.code ?? saved?.code} · {name}</strong>
+                    {!active && <div className="mt-1 text-xs text-amber-400">此菜單目前未上架；保留原餐數可更新其他欄位，不能修改餐數。</div>}
+                    <div className="mt-1 text-xs text-zinc-400">售價 {formatMoney(price)}／餐 · 參考食材成本 {formatMoney(foodCost)}／餐</div>
+                    <div className="mt-1 text-xs text-zinc-400">{count>0 ? `${count} 餐 · 售價小計 ${formatMoney(price*count)} · 食材成本 ${formatMoney(foodCost*count)}` : "請填餐數"}</div>
+                  </div>
+                  <Field label="餐數"><input className={inputClass} type="number" min="0" step="1" inputMode="numeric" disabled={!active} aria-label={`${name}餐數`} value={value} onChange={(event) => setMenuQuantities((current) => ({...current,[id]:event.target.value}))}/></Field>
+                  <SecondaryButton onClick={() => setMenuQuantities((current) => { const next={...current}; delete next[id]; return next })}><X size={15}/>移除</SecondaryButton>
+                </div>
+              })}
+              {!Object.keys(menuQuantities).length && <div className="rounded-md border border-dashed border-zinc-800 p-5 text-center text-sm text-zinc-500">尚未選擇菜單；可在系統設定 → 菜單建立品項。</div>}
+              {Object.values(menuQuantities).some((value) => Number(value)>0) && <div className="flex flex-wrap justify-between gap-2 rounded-md border border-zinc-800 bg-[#0b0b0b] px-4 py-3 text-sm"><span className="text-zinc-400">菜單售價小計（核對用）</span><strong className="text-white">{formatMoney(menuSubtotal)}</strong></div>}
+            </div>
+          </div>
+
           <div className="md:col-span-2 overflow-hidden rounded-lg border border-zinc-800 bg-black">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3">
-              <div><div className="text-sm font-medium text-white">當日品項數量</div><div className="mt-1 text-xs text-zinc-400">先選品項，再填餐數。已設定每餐扣庫量的品項會連動盤點推算；營業金額不變。</div></div>
+              <div><div className="text-sm font-medium text-white">直接填寫原料品項（特殊調整）</div><div className="mt-1 text-xs text-zinc-400">菜單銷售請填上方；同一餐不要在此重複填原料。此處適用未建立菜單的舊紀錄與特殊數量。</div></div>
               <span className="rounded-md border border-zinc-700 px-2 py-1 text-xs text-zinc-300">已填 {Object.values(productQuantities).filter((value) => Number(value) > 0).length} 項</span>
             </div>
             <div className="p-4"><Field label="選擇品項"><select className={inputClass} value="" onChange={(event) => { const id = event.target.value; if (id) setProductQuantities((current) => ({ ...current, [id]: current[id] ?? "" })) }}><option value="">請選擇要填寫的品項</option>{products.filter((product) => product.active && !(product.id in productQuantities)).map((product) => <option key={product.id} value={product.id}>{product.code} · {product.name}</option>)}</select></Field></div>
@@ -393,9 +453,11 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
       <div className="overflow-x-auto">{filtered.length === 0 ? <EmptyState text="目前沒有符合條件的營業紀錄"/> : <table className="w-full min-w-[1300px] text-sm"><thead className="bg-[#050505] text-left text-xs text-zinc-500"><tr><th className="px-5 py-4">日期</th><th className="px-5 py-4">門市</th><th className="px-5 py-4 text-right">收入合計</th><th className="px-5 py-4 text-right">現金</th><th className="px-5 py-4 text-right">電子支付</th><th className="px-5 py-4 text-right">外送平台</th><th className="px-5 py-4 text-right">員工刷餐</th><th className="px-5 py-4 text-right">月結客戶</th><th className="px-5 py-4 text-right">待結款項</th><th className="px-5 py-4">備註</th><th className="px-5 py-4 text-right">操作</th></tr></thead><tbody>{filtered.map((record) => <tr key={record.id} className="border-t border-zinc-800 hover:bg-white/[0.02]"><td className="px-5 py-4 text-zinc-300">{record.businessDate}</td><td className="px-5 py-4 text-zinc-200">{storeName(record.storeId)}</td><td className="px-5 py-4 text-right font-medium text-white">{formatMoney(record.revenue)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.cashAmount)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.electronicPaymentAmount)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.deliveryPlatformAmount)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.employeeMealCardAmount)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.monthlyCustomerAmount)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.pendingSettlementAmount)}</td><td className="max-w-64 truncate px-5 py-4 text-zinc-500">{record.note || "—"}</td><td className="px-5 py-4 text-right">{permissions.update && <button onClick={() => edit(record)} className="mr-1 rounded-lg p-2 text-zinc-500 hover:bg-zinc-800 hover:text-white"><Edit3 size={15}/></button>}{permissions.delete && <button onClick={() => void remove(record)} className="rounded-lg p-2 text-zinc-500 hover:bg-red-500/10 hover:text-red-400"><Trash2 size={15}/></button>}</td></tr>)}</tbody></table>}</div>
     </Panel> : null}
 
-    {tab === "products" && <Panel className="mt-5" title="品項數量統計" subtitle="依查詢條件彙總所有已填品項；沒有填寫的品項顯示 0，不納入營業金額。">
+    {tab === "products" && <Panel className="mt-5" title="菜單與品項統計" subtitle="菜單售價小計用於核對銷售數量，不再加到已填的營業額；食材成本依儲存當時配方。">
       <div className="grid gap-3 border-b border-zinc-800 p-5 sm:grid-cols-[1fr_180px_180px]"><div className="relative"><Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500"/><input className={`${inputClass} pl-11`} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜尋日期、門市、備註..."/></div><input className={inputClass} type="month" value={month} onChange={(event) => setMonth(event.target.value)}/><select className={inputClass} value={storeFilter} onChange={(event) => setStoreFilter(event.target.value)}><option value="">所有門市</option>{stores.map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}</select></div>
       {loadError && <p className="px-5 py-3 text-sm text-red-400">{loadError}</p>}
+      <div className="border-b border-zinc-800 p-5"><div className="mb-3 text-sm font-medium text-white">菜單銷售</div>{productsLoading ? <div className="text-sm text-zinc-400">統計中…</div> : menuSummary.length ? <div className="overflow-x-auto"><table className="w-full min-w-[650px] text-sm"><thead className="bg-zinc-950 text-left text-zinc-300"><tr><th className="px-4 py-3">代碼</th><th className="px-4 py-3">菜單</th><th className="px-4 py-3 text-right">餐數</th><th className="px-4 py-3 text-right">售價小計</th><th className="px-4 py-3 text-right">參考食材成本</th><th className="px-4 py-3 text-right">參考毛利</th></tr></thead><tbody>{menuSummary.map((row) => <tr key={row.code} className="border-t border-zinc-800"><td className="px-4 py-3 text-zinc-400">{row.code}</td><td className="px-4 py-3 text-white">{row.name}</td><td className="px-4 py-3 text-right tabular-nums">{row.quantity.toLocaleString("zh-TW")}</td><td className="px-4 py-3 text-right tabular-nums">{formatMoney(row.salesAmount)}</td><td className="px-4 py-3 text-right tabular-nums">{formatMoney(row.foodCost)}</td><td className="px-4 py-3 text-right tabular-nums">{formatMoney(row.salesAmount-row.foodCost)}</td></tr>)}</tbody></table></div> : <div className="text-sm text-zinc-500">查詢期間尚無菜單銷售紀錄</div>}</div>
+      <div className="px-5 pt-5 text-sm font-medium text-white">直接填寫的原料品項（舊紀錄／特殊調整）</div>
       {productsLoading ? <div className="flex items-center justify-center gap-2 p-8 text-sm text-zinc-400"><Loader2 size={16} className="animate-spin"/>統計中…</div> : <div className="overflow-x-auto"><table className="w-full min-w-[430px] text-sm"><thead className="bg-zinc-950 text-left text-zinc-300"><tr><th className="px-5 py-3">代碼</th><th className="px-5 py-3">品項</th><th className="px-5 py-3 text-right">數量</th></tr></thead><tbody>{products.filter((product) => product.active && !productSummary.some((row) => row.code === product.code)).map((product) => ({ code: product.code, name: product.name, unit: product.unit, quantity: 0 })).concat(productSummary).sort(compareProductCodes).map((row) => <tr key={row.code} className="border-t border-zinc-800"><td className="px-5 py-3 tabular-nums text-zinc-400">{row.code}</td><td className="px-5 py-3 text-zinc-100">{row.name}</td><td className="px-5 py-3 text-right font-medium tabular-nums text-white">{row.quantity.toLocaleString("zh-TW")} {row.unit}</td></tr>)}</tbody></table></div>}
     </Panel>}
 

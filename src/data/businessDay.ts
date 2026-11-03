@@ -4,6 +4,7 @@ import { getSchedules, scheduleHours } from "./schedules"
 import { supabase, supabaseConfigured } from "../lib/supabase"
 import { parseMoney, type BusinessRecordForm, type EmployeeType } from "../types/domain"
 import { getBusinessProductQuantities, saveLocalBusinessProductQuantities } from "./productQuantities"
+import { getMenuItems, getMenuSales, saveLocalMenuSales, type MenuSale } from "./menu"
 import { getProducts } from "./settings"
 import {
   employeeTypeLabel,
@@ -60,6 +61,8 @@ export interface LoadedBusinessDay {
   attendanceSource: AttendanceSource
   attendance: BusinessDayAttendance[]
   productQuantities: Record<string, string>
+  menuQuantities: Record<string, string>
+  menuSales: MenuSale[]
 }
 
 export interface StoreEmployeeOption {
@@ -124,6 +127,7 @@ export async function loadBusinessDay(businessDate: string, storeId: string): Pr
     const business = (payload.business ?? {}) as Record<string, unknown>
     const attendance = Array.isArray(payload.attendance) ? payload.attendance.map((item) => attendanceFromRpc(item as Record<string, unknown>)) : []
     const productRows = await getBusinessProductQuantities(business.id ? String(business.id) : null)
+    const menuRows = await getMenuSales(business.id ? String(business.id) : "")
     const { data: incomeRow, error: incomeError } = await supabase.from("business_records").select("delivery_platform_amount,employee_meal_card_amount,monthly_customer_amount,pending_settlement_amount").eq("store_id", storeId).eq("business_date", businessDate).is("deleted_at", null).maybeSingle()
     if (incomeError) throw incomeError
     return {
@@ -150,6 +154,8 @@ export async function loadBusinessDay(businessDate: string, storeId: string): Pr
       attendanceSource: String(payload.attendance_source ?? "none") as AttendanceSource,
       attendance,
       productQuantities: Object.fromEntries(productRows.map((row) => [row.productId, String(row.quantity)])),
+      menuQuantities: Object.fromEntries(menuRows.map((row) => [row.menuItemId, String(row.quantity)])),
+      menuSales: menuRows,
     }
   }
 
@@ -184,6 +190,8 @@ export async function loadBusinessDay(businessDate: string, storeId: string): Pr
         breakMinutes: row.breakMinutes, workedHours: row.workedHours, laborCost: row.laborCost, note: row.note, source: "attendance",
       })),
       productQuantities: Object.fromEntries((await getBusinessProductQuantities(existing?.id ?? null)).map((row) => [row.productId, String(row.quantity)])),
+      menuQuantities: Object.fromEntries((await getMenuSales(existing?.id ?? "")).map((row) => [row.menuItemId, String(row.quantity)])),
+      menuSales: await getMenuSales(existing?.id ?? ""),
     }
   }
 
@@ -220,6 +228,8 @@ export async function loadBusinessDay(businessDate: string, storeId: string): Pr
     attendanceSource: attendance.length ? "schedule" : "none",
     attendance,
     productQuantities: Object.fromEntries((await getBusinessProductQuantities(existing?.id ?? null)).map((row) => [row.productId, String(row.quantity)])),
+    menuQuantities: Object.fromEntries((await getMenuSales(existing?.id ?? "")).map((row) => [row.menuItemId, String(row.quantity)])),
+    menuSales: await getMenuSales(existing?.id ?? ""),
   }
 }
 
@@ -262,7 +272,7 @@ export async function loadStoreEmployeeOptions(date: string, storeId: string): P
     .sort((a, b) => a.storeRelation.localeCompare(b.storeRelation) || a.employeeName.localeCompare(b.employeeName, "zh-TW"))
 }
 
-export async function saveBusinessDay(form: BusinessRecordForm, attendance: BusinessDayAttendance[], productQuantities: Record<string, string> = {}): Promise<SaveBusinessDayResult> {
+export async function saveBusinessDay(form: BusinessRecordForm, attendance: BusinessDayAttendance[], productQuantities: Record<string, string> = {}, menuQuantities: Record<string, string> = {}): Promise<SaveBusinessDayResult> {
   if (!form.businessDate || !form.storeId) throw new Error("請選擇日期與門市")
   const cash = parseMoney(form.cashAmount)
   const electronic = parseMoney(form.electronicPaymentAmount)
@@ -279,6 +289,7 @@ export async function saveBusinessDay(form: BusinessRecordForm, attendance: Busi
     if (row.employeeTypeCode === "part_time" && (!row.actualStartTime || !row.actualEndTime)) throw new Error(`${row.employeeName} 為工讀人員，請填寫實際時數`)
   }
   for (const value of Object.values(productQuantities)) if (value.trim() && !/^\d+(?:\.\d{1,3})?$/.test(value)) throw new Error("品項數量須為非負數，最多三位小數")
+  for (const value of Object.values(menuQuantities)) if (value.trim() && !/^[0-9]+$/.test(value)) throw new Error("菜單餐數須為非負整數")
 
   if (supabaseConfigured && supabase) {
     const payload = attendance.map((row) => ({
@@ -290,7 +301,7 @@ export async function saveBusinessDay(form: BusinessRecordForm, attendance: Busi
       break_minutes: Math.max(0, Math.round(row.breakMinutes || 0)),
       note: row.note || null,
     }))
-    const { data, error } = await supabase.rpc("save_business_day_v5", {
+    const { data, error } = await supabase.rpc("save_business_day_v6", {
       p_business_date: form.businessDate,
       p_store_id: form.storeId,
       p_cash_amount: cash,
@@ -302,6 +313,7 @@ export async function saveBusinessDay(form: BusinessRecordForm, attendance: Busi
       p_note: form.note.trim() || null,
       p_attendance: payload,
       p_products: Object.entries(productQuantities).filter(([, quantity]) => Number(quantity) > 0).map(([product_id, quantity]) => ({ product_id, quantity })),
+      p_menus: Object.entries(menuQuantities).filter(([, quantity]) => Number(quantity) > 0).map(([menu_item_id, quantity]) => ({ menu_item_id, quantity })),
     })
     if (error) throw error
     const result = (data ?? {}) as Record<string, unknown>
@@ -345,5 +357,6 @@ export async function saveBusinessDay(form: BusinessRecordForm, attendance: Busi
   }
   writeLocalAttendance(all)
   saveLocalBusinessProductQuantities(saved.id, form.storeId, form.businessDate, productQuantities, await getProducts(true))
+  await saveLocalMenuSales(saved.id, form.storeId, form.businessDate, menuQuantities, await getMenuItems())
   return { businessRecordId: saved.id, saveMode: existing ? "updated" : "created", revenue: saved.revenue, attendanceCount: attendance.length, savedAt: saved.updatedAt }
 }

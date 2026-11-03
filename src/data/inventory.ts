@@ -5,6 +5,7 @@ import { getPurchases } from "./purchases"
 import { getWasteRecords } from "./waste"
 import { getBusinessRecords } from "./businessRecords"
 import { getProductQuantitiesForRecords } from "./productQuantities"
+import { getMenuSalesForRecords } from "./menu"
 import { readJSON, writeJSON } from "./storage"
 
 export interface InventorySnapshot {
@@ -87,6 +88,7 @@ export async function getInventorySnapshot(storeId: string, asOf: string): Promi
   }
   const [products, purchases, waste, business] = await Promise.all([getProducts(), getPurchases(), getWasteRecords(), getBusinessRecords()])
   const quantities = await getProductQuantitiesForRecords(business.map((record) => record.id))
+  const menuSales = await getMenuSalesForRecords(business.map((record) => record.id))
   const counts = readJSON<LocalCount[]>(KEY, [])
   return products.map((product) => {
     const count = counts.filter((item) => item.storeId === storeId && item.productId === product.id && item.countDate <= asOf).sort((a,b) => b.countDate.localeCompare(a.countDate))[0]
@@ -94,6 +96,8 @@ export async function getInventorySnapshot(storeId: string, asOf: string): Promi
     const purchasedSince = purchases.filter((item) => item.storeId === storeId && item.productId === product.id && after(item.purchaseDate)).reduce((sum,item) => sum + Number(item.convertedQuantity ?? 0), 0)
     const wastedSince = waste.filter((item) => item.storeId === storeId && item.productId === product.id && after(item.wasteDate)).reduce((sum,item) => sum + item.quantity, 0)
     const soldSince = quantities.filter((item) => item.storeId === storeId && item.productId === product.id && after(item.businessDate)).reduce((sum,item) => sum + item.quantity * (item.stockDeductionPerMeal ?? 0), 0)
+      + menuSales.filter((sale) => sale.storeId === storeId && after(sale.businessDate))
+        .reduce((sum,sale) => sum + sale.quantity * (sale.ingredientQuantities?.find((item) => item.productId===product.id)?.quantityBase ?? 0),0)
     return { productId: product.id, code: product.code, name: product.name, unit: product.unit, countedAt: count?.countDate ?? null, countedQuantity: count?.quantity ?? null, purchasedSince, wastedSince, soldSince, estimatedQuantity: count ? count.quantity + purchasedSince - wastedSince - soldSince : null }
   }).sort(compareProductCodes)
 }
