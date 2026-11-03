@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react"
-import { BarChart3, ChevronRight, CircleDollarSign, LogOut, Moon, Package, ReceiptText, Settings2, Sun, Trash2, UserCog, Users, Wallet, Wrench } from "lucide-react"
+import { BarChart3, ChevronRight, CircleDollarSign, ClipboardCheck, LogOut, Moon, Package, ReceiptText, Settings2, Sun, Trash2, UserCog, Users, Wallet, Wrench } from "lucide-react"
 import AuthPage from "./pages/AuthPage"
 import { getCurrentUser, signOut, subscribeAuth, type AppUser } from "./data/auth"
 import { can } from "./data/permissions"
@@ -15,18 +15,20 @@ const DashboardPage = lazy(() => import("./pages/DashboardPage"))
 const FixedCostsPage = lazy(() => import("./pages/FixedCostsPage"))
 const PeoplePage = lazy(() => import("./pages/PeoplePage"))
 const PurchasesPage = lazy(() => import("./pages/PurchasesPage"))
+const InventoryPage = lazy(() => import("./pages/InventoryPage"))
 const SchedulePage = lazy(() => import("./pages/MonthlySchedulePage"))
 const SettingsPage = lazy(() => import("./pages/SettingsPage"))
 const VariableCostsPage = lazy(() => import("./pages/VariableCostsPage"))
 const WastePage = lazy(() => import("./pages/WastePage"))
 
-type Page="dashboard"|"business"|"purchases"|"waste"|"fixed"|"variable"|"people"|"schedule"|"settings"|"salesHub"|"peopleHub"
+type Page="dashboard"|"business"|"purchases"|"inventory"|"waste"|"fixed"|"variable"|"people"|"schedule"|"settings"|"salesHub"|"peopleHub"
 type MobileTab="dashboard"|"sales"|"people"|"management"
 
 const desktopNav=[
   {id:"dashboard" as Page,label:"總覽",icon:BarChart3,module:"dashboard" as PermissionModule},
   {id:"business" as Page,label:"營業紀錄",icon:Wallet,module:"business" as PermissionModule},
   {id:"purchases" as Page,label:"進貨",icon:Package,module:"purchases" as PermissionModule},
+  {id:"inventory" as Page,label:"庫存盤點",icon:ClipboardCheck,module:"purchases" as PermissionModule},
   {id:"waste" as Page,label:"報廢",icon:Trash2,module:"waste" as PermissionModule},
   {id:"fixed" as Page,label:"固定成本",icon:ReceiptText,module:"fixedCosts" as PermissionModule},
   {id:"variable" as Page,label:"變動成本",icon:Wrench,module:"variableCosts" as PermissionModule},
@@ -74,7 +76,7 @@ export default function App(){
    if(item&&next!=="settings"&&user&&!can(user,settings,item.module,"view"))return
    setPage(next)
    if(next==="dashboard")setMobileTab("dashboard")
-   else if(["business","purchases","waste","fixed","variable","salesHub"].includes(next))setMobileTab("sales")
+   else if(["business","purchases","inventory","waste","fixed","variable","salesHub"].includes(next))setMobileTab("sales")
    else if(["people","schedule","peopleHub"].includes(next))setMobileTab("people")
    else setMobileTab("management")
    if(next==="business")setCreateBusinessSignal(v=>v+1)
@@ -91,7 +93,7 @@ export default function App(){
  const navItems=desktopNav.filter(item=>{
    if(item.id==="settings")return canAccessManagement
    if(!allowed(item.module))return false
-   const map:Partial<Record<Page,keyof SystemSettings['modules']>>={business:"business",purchases:"purchases",waste:"waste",fixed:"fixedCosts",variable:"variableCosts",people:"people",schedule:"schedule"}
+   const map:Partial<Record<Page,keyof SystemSettings['modules']>>={business:"business",purchases:"purchases",inventory:"purchases",waste:"waste",fixed:"fixedCosts",variable:"variableCosts",people:"people",schedule:"schedule"}
    const key=map[item.id]
    return !key||settings.modules[key]!==false
  })
@@ -99,6 +101,7 @@ export default function App(){
  const salesItems=[
    {id:"business",label:"營業紀錄",text:"每天填寫各支付方式、月結客戶與待結款項",icon:Wallet,enabled:settings.modules.business!==false&&allowed("business")},
    {id:"purchases",label:"進貨",text:"公司品項、包材、菜商、冷凍與其他進貨",icon:Package,enabled:settings.modules.purchases!==false&&allowed("purchases")},
+   {id:"inventory",label:"庫存盤點",text:"登錄實際盤點數，查看進貨、報廢與營業數量變動",icon:ClipboardCheck,enabled:settings.modules.purchases!==false&&allowed("purchases")},
    {id:"variable",label:"變動成本",text:"文具、五金、耗材、維修等當日支出",icon:Wrench,enabled:settings.modules.variableCosts!==false&&allowed("variableCosts")},
    {id:"waste",label:"報廢",text:"選品項、填數量，自動保存成本快照",icon:Trash2,enabled:settings.modules.waste!==false&&allowed("waste")},
    {id:"fixed",label:"固定成本",text:"每月登錄，Dashboard 按當月天數自動分攤",icon:ReceiptText,enabled:settings.modules.fixedCosts!==false&&allowed("fixedCosts")},
@@ -120,6 +123,7 @@ export default function App(){
     {page==="dashboard"&&allowed("dashboard")&&<DashboardPage/>}
     {page==="business"&&allowed("business")&&<BusinessRecordsPage createSignal={createBusinessSignal}/>} 
     {page==="purchases"&&allowed("purchases")&&<PurchasesPage/>}
+    {page==="inventory"&&allowed("purchases")&&<InventoryPage/>}
     {page==="waste"&&allowed("waste")&&<WastePage/>}
     {page==="fixed"&&allowed("fixedCosts")&&<FixedCostsPage/>}
     {page==="variable"&&allowed("variableCosts")&&<VariableCostsPage/>}

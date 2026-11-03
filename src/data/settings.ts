@@ -13,6 +13,7 @@ import {
 import { supabase, supabaseConfigured } from "../lib/supabase";
 import { readJSON, subscribeStorage, writeJSON } from "./storage";
 import { calculatePackagingFactors, selectCostUnitId } from "../lib/productUnitSelection";
+import { compareProductCodes } from "../lib/productSort";
 
 const STORES_KEY = "sixstar_operations_stores_v2";
 const PRODUCTS_KEY = "sixstar_operations_products_v4";
@@ -707,7 +708,7 @@ export async function getProducts(includeInactive = false): Promise<Product[]> {
           : undefined,
         unitConversions: convs,
       });
-    });
+    }).sort(compareProductCodes);
   }
   const savedV4 = readJSON<
     Array<Partial<Product> & { id: string; name: string }>
@@ -721,7 +722,7 @@ export async function getProducts(includeInactive = false): Promise<Product[]> {
   const merged = [...products];
   for (const product of DEFAULT_PRODUCTS)
     if (!byCode.has(product.code)) merged.push(product);
-  const sorted = merged.sort((a, b) => a.code.localeCompare(b.code, "zh-TW"));
+  const sorted = merged.sort(compareProductCodes);
   return includeInactive ? sorted : sorted.filter((p) => p.active);
 }
 

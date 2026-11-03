@@ -5,9 +5,11 @@ import { useSystemNoticeState } from "../lib/systemNotice"
 import { errorMessage } from "../lib/errors"
 import { deleteBusinessRecord, getBusinessRecords } from "../data/businessRecords"
 import { loadBusinessDay, loadStoreEmployeeOptions, saveBusinessDay, type BusinessDayAttendance, type StoreEmployeeOption } from "../data/businessDay"
-import { getStores } from "../data/settings"
+import { getProducts, getStores } from "../data/settings"
+import { getProductQuantitiesForRecords, type ProductQuantity } from "../data/productQuantities"
+import { compareProductCodes } from "../lib/productSort"
 import { useModulePermissions } from "../context/PermissionContext"
-import { currentMonthLocal, formatMoney, parseMoney, todayLocalISO, type BusinessRecord, type BusinessRecordForm, type Store } from "../types/domain"
+import { currentMonthLocal, formatMoney, parseMoney, todayLocalISO, type BusinessRecord, type BusinessRecordForm, type Product, type Store } from "../types/domain"
 
 const blank = (): BusinessRecordForm => ({ businessDate: todayLocalISO(), storeId: "", cashAmount: "", electronicPaymentAmount: "", deliveryPlatformAmount: "", employeeMealCardAmount: "", monthlyCustomerAmount: "", pendingSettlementAmount: "", note: "" })
 const trimTime = (value: string) => value ? value.slice(0, 5) : ""
@@ -52,6 +54,11 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
   const attendancePermissions = useModulePermissions("attendance")
   const [stores, setStores] = useState<Store[]>([])
   const [records, setRecords] = useState<BusinessRecord[]>([])
+  const [products, setProducts] = useState<Product[]>([])
+  const [productQuantities, setProductQuantities] = useState<Record<string, string>>({})
+  const [productSearch, setProductSearch] = useState("")
+  const [monthlyQuantities, setMonthlyQuantities] = useState<ProductQuantity[]>([])
+  const [productsLoading, setProductsLoading] = useState(false)
   const [form, setForm] = useState<BusinessRecordForm>(blank())
   const [attendance, setAttendance] = useState<BusinessDayAttendance[]>([])
   const [mode, setMode] = useState<"create" | "update">("create")
@@ -78,14 +85,16 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
     monthlyCustomerAmount: form.monthlyCustomerAmount,
     pendingSettlementAmount: form.pendingSettlementAmount,
     note: form.note,
+    productQuantities: Object.entries(productQuantities).filter(([, value]) => Number(value) > 0).sort(([a], [b]) => a.localeCompare(b)),
     attendance: attendanceSignature(attendance),
-  }), [form.cashAmount, form.electronicPaymentAmount, form.deliveryPlatformAmount, form.employeeMealCardAmount, form.monthlyCustomerAmount, form.pendingSettlementAmount, form.note, attendance])
+  }), [form.cashAmount, form.electronicPaymentAmount, form.deliveryPlatformAmount, form.employeeMealCardAmount, form.monthlyCustomerAmount, form.pendingSettlementAmount, form.note, attendance, productQuantities])
   const dirty = Boolean(baselineSignature) && currentSignature !== baselineSignature
 
   const loadRecordsAndStores = async () => {
-    const [storeList, recordList] = await Promise.all([getStores(), getBusinessRecords()])
+    const [storeList, recordList, productList] = await Promise.all([getStores(), getBusinessRecords(), getProducts(true)])
     setStores(storeList)
     setRecords(recordList)
+    setProducts(productList)
     setForm((current) => current.storeId || storeList.length !== 1 ? current : { ...current, storeId: storeList[0].id })
   }
 
@@ -99,6 +108,7 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
     setBaselineSignature("")
     setForm((current) => ({ ...blank(), storeId: current.storeId }))
     setAttendance([])
+    setProductQuantities({})
     setMode("create")
     setLastUpdatedAt(null)
     setMessage("")
@@ -110,6 +120,7 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
     if (!businessDate || !storeId) {
       setBaselineSignature("")
       setAttendance([])
+      setProductQuantities({})
       setMode("create")
       setLastUpdatedAt(null)
       return
@@ -135,6 +146,7 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
       const nextAttendance = loaded.attendance.map((row) => ({ ...row, actualStartTime: trimTime(row.actualStartTime), actualEndTime: trimTime(row.actualEndTime) }))
       setForm(nextForm)
       setAttendance(nextAttendance)
+      setProductQuantities(loaded.productQuantities)
       setMode(loaded.mode)
       setLastUpdatedAt(loaded.business.updatedAt)
       setBaselineSignature(JSON.stringify({
@@ -145,6 +157,7 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
         monthlyCustomerAmount: nextForm.monthlyCustomerAmount,
         pendingSettlementAmount: nextForm.pendingSettlementAmount,
         note: nextForm.note,
+        productQuantities: Object.entries(loaded.productQuantities).filter(([, value]) => Number(value) > 0).sort(([a], [b]) => a.localeCompare(b)),
         attendance: attendanceSignature(nextAttendance),
       }))
     } catch (error) {
@@ -165,6 +178,7 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
     if (dirty && !window.confirm("目前有尚未儲存的修改，切換日期或門市會放棄這些修改，確定繼續嗎？")) return
     setBaselineSignature("")
     setAttendance([])
+    setProductQuantities({})
     setForm((current) => ({ ...current, businessDate: nextDate, storeId: nextStoreId, cashAmount: "", electronicPaymentAmount: "", deliveryPlatformAmount: "", employeeMealCardAmount: "", monthlyCustomerAmount: "", pendingSettlementAmount: "", note: "" }))
   }
 
@@ -188,6 +202,27 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
       (!q || record.businessDate.includes(q) || storeName(record.storeId).toLowerCase().includes(q) || record.note.toLowerCase().includes(q)),
     )
   }, [records, month, storeFilter, search, stores])
+
+  useEffect(() => {
+    if (tab !== "products") return
+    let cancelled = false
+    setProductsLoading(true)
+    setLoadError("")
+    void getProductQuantitiesForRecords(filtered.map((record) => record.id))
+      .then((rows) => { if (!cancelled) setMonthlyQuantities(rows) })
+      .catch((error) => { if (!cancelled) setLoadError(errorMessage(error, "載入品項統計失敗")) })
+      .finally(() => { if (!cancelled) setProductsLoading(false) })
+    return () => { cancelled = true }
+  }, [tab, filtered])
+
+  const productSummary = useMemo(() => {
+    const summary = new Map<string, { code: string; name: string; unit: string; quantity: number }>()
+    for (const row of monthlyQuantities) {
+      const current = summary.get(row.productId)
+      summary.set(row.productId, { code: row.productCode, name: row.productName, unit: row.unit, quantity: (current?.quantity ?? 0) + row.quantity })
+    }
+    return [...summary.values()].sort(compareProductCodes)
+  }, [monthlyQuantities])
 
   const updateAttendance = (employeeId: string, patch: Partial<BusinessDayAttendance>) => {
     setMessage("")
@@ -247,7 +282,7 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
       setSaving(true)
       setMessage("")
       setLoadError("")
-      const result = await saveBusinessDay(form, attendance)
+      const result = await saveBusinessDay(form, attendance, productQuantities)
       setMessage(result.saveMode === "updated" ? "✓ 已更新" : "✓ 已儲存")
       await Promise.all([loadSelectedDay(form.businessDate, form.storeId), loadRecordsAndStores()])
     } catch (error) {
@@ -263,6 +298,7 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
     setBaselineSignature("")
     setForm({ businessDate: record.businessDate, storeId: record.storeId, cashAmount: "", electronicPaymentAmount: "", deliveryPlatformAmount: "", employeeMealCardAmount: "", monthlyCustomerAmount: "", pendingSettlementAmount: "", note: "" })
     setAttendance([])
+    setProductQuantities({})
     setTab("add")
   }
 
@@ -286,6 +322,7 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
     }} items={[
       ...(permissions.create || permissions.update ? [{ id: "add", label: "營業填寫" }] : []),
       { id: "records", label: `紀錄查詢${records.length ? ` (${records.length})` : ""}` },
+      { id: "products", label: "品項統計" },
     ]} />
 
     {tab === "add" ? <Panel className="mt-5" title={mode === "update" ? "營業紀錄" : "新增營業紀錄"} subtitle={mode === "update" && lastUpdatedAt ? `已建立 · 最後更新 ${formatDateTime(lastUpdatedAt)}` : "選擇日期與門市後，系統會自動檢查是否已有紀錄。"}>
@@ -302,6 +339,15 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
           <Field label="待結款項"><input className={inputClass} type="number" min="0" step="0.01" placeholder="0" value={form.pendingSettlementAmount} onChange={(event) => { setMessage(""); setForm({ ...form, pendingSettlementAmount: event.target.value }) }} /></Field>
           <Field label="今日收入（自動）" wide><div className="flex h-14 items-center rounded-md border border-zinc-700 bg-black px-4 text-2xl font-semibold text-white">{formatMoney(income)}</div></Field>
           <div className="md:col-span-2 text-xs text-zinc-500">其中月結與待結：{formatMoney(unsettled)}。同一筆銷售只填一個欄位；兩項均計入當日營業額，日後收款時請勿再當作新營收填入。</div>
+
+          <div className="md:col-span-2 overflow-hidden rounded-lg border border-zinc-800 bg-black">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3">
+              <div><div className="text-sm font-medium text-white">當日品項數量</div><div className="mt-1 text-xs text-zinc-400">所有品項可填售出數量；只統計數量，不會改變營業金額。</div></div>
+              <span className="rounded-md border border-zinc-700 px-2 py-1 text-xs text-zinc-300">已填 {Object.values(productQuantities).filter((value) => Number(value) > 0).length} 項</span>
+            </div>
+            <div className="p-4"><input className={inputClass} value={productSearch} onChange={(event) => setProductSearch(event.target.value)} placeholder="搜尋品項代碼或名稱" aria-label="搜尋品項" /></div>
+            <div className="max-h-80 overflow-y-auto px-4 pb-4"><div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{products.filter((product) => product.active || Number(productQuantities[product.id]) > 0).filter((product) => `${product.code} ${product.name}`.toLowerCase().includes(productSearch.trim().toLowerCase())).map((product) => <label key={product.id} className="flex min-w-0 items-center gap-3 rounded-md border border-zinc-800 p-3"><span className="min-w-0 flex-1 truncate text-sm text-zinc-200" title={`${product.code} ${product.name}`}>{product.code} · {product.name}</span><input className={`${inputClass} w-24 shrink-0 text-right`} aria-label={`${product.name}售出數量`} type="number" min="0" step="0.001" placeholder="0" value={productQuantities[product.id] ?? ""} onChange={(event) => setProductQuantities((current) => ({ ...current, [product.id]: event.target.value }))} /><span className="shrink-0 text-xs text-zinc-400">{product.unit}</span></label>)}</div></div>
+          </div>
 
           {attendancePermissions.view && <div className="md:col-span-2 overflow-hidden rounded-lg border border-zinc-800 bg-black">
             <div className="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3.5">
@@ -343,9 +389,15 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
         <span className="text-xs text-zinc-600">{dirty ? "尚未儲存修改" : mode === "update" ? "已載入當日資料" : form.storeId ? "尚未建立" : "請先選擇門市"}</span>
         <PrimaryButton onClick={() => void save()} disabled={saving || loadingDay || !form.storeId || (mode === "update" ? !permissions.update : !permissions.create)}>{saving ? <Loader2 size={16} className="animate-spin"/> : <Save size={16}/>} {saving ? "儲存中..." : mode === "update" ? "更新" : "儲存"}</PrimaryButton>
       </div>
-    </Panel> : <Panel className="mt-5">
+    </Panel> : tab === "records" ? <Panel className="mt-5">
       <div className="grid gap-3 border-b border-zinc-800 p-5 md:grid-cols-[1fr_180px_180px]"><div className="relative"><Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500"/><input className={`${inputClass} pl-11`} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜尋日期、門市、備註..."/></div><input className={inputClass} type="month" value={month} onChange={(event) => setMonth(event.target.value)}/><select className={inputClass} value={storeFilter} onChange={(event) => setStoreFilter(event.target.value)}><option value="">所有門市</option>{stores.map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}</select></div>
       <div className="overflow-x-auto">{filtered.length === 0 ? <EmptyState text="目前沒有符合條件的營業紀錄"/> : <table className="w-full min-w-[1300px] text-sm"><thead className="bg-[#050505] text-left text-xs text-zinc-500"><tr><th className="px-5 py-4">日期</th><th className="px-5 py-4">門市</th><th className="px-5 py-4 text-right">收入合計</th><th className="px-5 py-4 text-right">現金</th><th className="px-5 py-4 text-right">電子支付</th><th className="px-5 py-4 text-right">外送平台</th><th className="px-5 py-4 text-right">員工刷餐</th><th className="px-5 py-4 text-right">月結客戶</th><th className="px-5 py-4 text-right">待結款項</th><th className="px-5 py-4">備註</th><th className="px-5 py-4 text-right">操作</th></tr></thead><tbody>{filtered.map((record) => <tr key={record.id} className="border-t border-zinc-800 hover:bg-white/[0.02]"><td className="px-5 py-4 text-zinc-300">{record.businessDate}</td><td className="px-5 py-4 text-zinc-200">{storeName(record.storeId)}</td><td className="px-5 py-4 text-right font-medium text-white">{formatMoney(record.revenue)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.cashAmount)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.electronicPaymentAmount)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.deliveryPlatformAmount)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.employeeMealCardAmount)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.monthlyCustomerAmount)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.pendingSettlementAmount)}</td><td className="max-w-64 truncate px-5 py-4 text-zinc-500">{record.note || "—"}</td><td className="px-5 py-4 text-right">{permissions.update && <button onClick={() => edit(record)} className="mr-1 rounded-lg p-2 text-zinc-500 hover:bg-zinc-800 hover:text-white"><Edit3 size={15}/></button>}{permissions.delete && <button onClick={() => void remove(record)} className="rounded-lg p-2 text-zinc-500 hover:bg-red-500/10 hover:text-red-400"><Trash2 size={15}/></button>}</td></tr>)}</tbody></table>}</div>
+    </Panel> : null}
+
+    {tab === "products" && <Panel className="mt-5" title="品項數量統計" subtitle="依查詢條件彙總所有已填品項；沒有填寫的品項顯示 0，不納入營業金額。">
+      <div className="grid gap-3 border-b border-zinc-800 p-5 sm:grid-cols-[1fr_180px_180px]"><div className="relative"><Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500"/><input className={`${inputClass} pl-11`} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜尋日期、門市、備註..."/></div><input className={inputClass} type="month" value={month} onChange={(event) => setMonth(event.target.value)}/><select className={inputClass} value={storeFilter} onChange={(event) => setStoreFilter(event.target.value)}><option value="">所有門市</option>{stores.map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}</select></div>
+      {loadError && <p className="px-5 py-3 text-sm text-red-400">{loadError}</p>}
+      {productsLoading ? <div className="flex items-center justify-center gap-2 p-8 text-sm text-zinc-400"><Loader2 size={16} className="animate-spin"/>統計中…</div> : <div className="overflow-x-auto"><table className="w-full min-w-[430px] text-sm"><thead className="bg-zinc-950 text-left text-zinc-300"><tr><th className="px-5 py-3">代碼</th><th className="px-5 py-3">品項</th><th className="px-5 py-3 text-right">數量</th></tr></thead><tbody>{products.filter((product) => product.active && !productSummary.some((row) => row.code === product.code)).map((product) => ({ code: product.code, name: product.name, unit: product.unit, quantity: 0 })).concat(productSummary).sort(compareProductCodes).map((row) => <tr key={row.code} className="border-t border-zinc-800"><td className="px-5 py-3 tabular-nums text-zinc-400">{row.code}</td><td className="px-5 py-3 text-zinc-100">{row.name}</td><td className="px-5 py-3 text-right font-medium tabular-nums text-white">{row.quantity.toLocaleString("zh-TW")} {row.unit}</td></tr>)}</tbody></table></div>}
     </Panel>}
 
     {peopleOpen && <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm sm:p-5" onMouseDown={(event) => { if (event.target === event.currentTarget) setPeopleOpen(false) }}>

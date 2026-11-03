@@ -1,6 +1,7 @@
 import { type BusinessRecord, type BusinessRecordForm, createId, nowISO, parseMoney } from "../types/domain"
 import { supabase, supabaseConfigured } from "../lib/supabase"
 import { readJSON, subscribeStorage, writeJSON } from "./storage"
+import { deleteLocalBusinessProductQuantities } from "./productQuantities"
 
 const KEY = "sixstar_operations_business_records_v2"
 const EVENT = "sixstar-business-updated"
@@ -67,6 +68,7 @@ export async function deleteBusinessRecord(id: string): Promise<void> {
   const records = readJSON<BusinessRecord[]>(KEY, [])
   const record = records.find((item) => item.id === id)
   if (record) {
+    deleteLocalBusinessProductQuantities(id)
     const attendance = readJSON<Array<{ attendanceDate: string; storeId: string }>>("sixstar_operations_daily_attendance_v1", [])
     writeJSON("sixstar_operations_daily_attendance_v1", attendance.filter((row) => row.attendanceDate !== record.businessDate || row.storeId !== record.storeId), "sixstar-attendance-updated")
   }
