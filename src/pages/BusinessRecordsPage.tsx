@@ -56,7 +56,6 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
   const [records, setRecords] = useState<BusinessRecord[]>([])
   const [products, setProducts] = useState<Product[]>([])
   const [productQuantities, setProductQuantities] = useState<Record<string, string>>({})
-  const [productSearch, setProductSearch] = useState("")
   const [monthlyQuantities, setMonthlyQuantities] = useState<ProductQuantity[]>([])
   const [productsLoading, setProductsLoading] = useState(false)
   const [form, setForm] = useState<BusinessRecordForm>(blank())
@@ -342,11 +341,11 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
 
           <div className="md:col-span-2 overflow-hidden rounded-lg border border-zinc-800 bg-black">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3">
-              <div><div className="text-sm font-medium text-white">當日品項數量</div><div className="mt-1 text-xs text-zinc-400">所有品項可填售出數量；只統計數量，不會改變營業金額。</div></div>
+              <div><div className="text-sm font-medium text-white">當日品項數量</div><div className="mt-1 text-xs text-zinc-400">先選品項，再填餐數；只統計數量，不會改變營業金額。</div></div>
               <span className="rounded-md border border-zinc-700 px-2 py-1 text-xs text-zinc-300">已填 {Object.values(productQuantities).filter((value) => Number(value) > 0).length} 項</span>
             </div>
-            <div className="p-4"><input className={inputClass} value={productSearch} onChange={(event) => setProductSearch(event.target.value)} placeholder="搜尋品項代碼或名稱" aria-label="搜尋品項" /></div>
-            <div className="max-h-80 overflow-y-auto px-4 pb-4"><div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{products.filter((product) => product.active || Number(productQuantities[product.id]) > 0).filter((product) => `${product.code} ${product.name}`.toLowerCase().includes(productSearch.trim().toLowerCase())).map((product) => <label key={product.id} className="flex min-w-0 items-center gap-3 rounded-md border border-zinc-800 p-3"><span className="min-w-0 flex-1 truncate text-sm text-zinc-200" title={`${product.code} ${product.name}`}>{product.code} · {product.name}</span><input className={`${inputClass} w-24 shrink-0 text-right`} aria-label={`${product.name}售出數量`} type="number" min="0" step="0.001" placeholder="0" value={productQuantities[product.id] ?? ""} onChange={(event) => setProductQuantities((current) => ({ ...current, [product.id]: event.target.value }))} /><span className="shrink-0 text-xs text-zinc-400">{product.unit}</span></label>)}</div></div>
+            <div className="p-4"><Field label="選擇品項"><select className={inputClass} value="" onChange={(event) => { const id = event.target.value; if (id) setProductQuantities((current) => ({ ...current, [id]: current[id] ?? "" })) }}><option value="">請選擇要填寫的品項</option>{products.filter((product) => product.active && !(product.id in productQuantities)).map((product) => <option key={product.id} value={product.id}>{product.code} · {product.name}</option>)}</select></Field></div>
+            <div className="space-y-2 px-4 pb-4">{products.filter((product) => product.id in productQuantities).map((product) => <div key={product.id} className="grid min-w-0 gap-3 rounded-md border border-zinc-800 p-3 sm:grid-cols-[minmax(0,1fr)_150px_auto] sm:items-end"><div className="min-w-0 self-center text-sm text-zinc-200"><span className="font-medium">{product.code}</span> · {product.name}</div><Field label="餐數"><div className="relative"><input className={`${inputClass} pr-12 text-right`} aria-label={`${product.name}餐數`} type="number" inputMode="numeric" min="0" step="1" placeholder="0" value={productQuantities[product.id] ?? ""} onChange={(event) => setProductQuantities((current) => ({ ...current, [product.id]: event.target.value }))} /><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-zinc-400">{product.unit}</span></div></Field><SecondaryButton aria-label={`移除${product.name}`} onClick={() => setProductQuantities((current) => { const next = { ...current }; delete next[product.id]; return next })}><X size={15}/>移除</SecondaryButton></div>)}{Object.keys(productQuantities).length === 0 && <div className="rounded-md border border-dashed border-zinc-800 px-4 py-6 text-center text-sm text-zinc-500">尚未選擇品項；不填餐數也可以儲存營業紀錄。</div>}</div>
           </div>
 
           {attendancePermissions.view && <div className="md:col-span-2 overflow-hidden rounded-lg border border-zinc-800 bg-black">
