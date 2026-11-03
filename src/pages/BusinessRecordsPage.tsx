@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { AlertTriangle, Check, Clock3, Edit3, Loader2, Plus, Save, Search, Trash2, UserPlus, X } from "lucide-react"
+import { AlertTriangle, Check, Clock3, Download, Edit3, Loader2, Plus, Save, Search, Trash2, UserPlus, X } from "lucide-react"
 import { EmptyState, Field, PageHead, Panel, PrimaryButton, SecondaryButton, Tabs, inputClass } from "../components/ui"
 import { useSystemNoticeState } from "../lib/systemNotice"
 import { errorMessage } from "../lib/errors"
@@ -67,6 +67,7 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
   const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null)
   const [loadingDay, setLoadingDay] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const [message, setMessage] = useSystemNoticeState()
   const [loadError, setLoadError] = useState("")
   const [employeeOptions, setEmployeeOptions] = useState<StoreEmployeeOption[]>([])
@@ -242,6 +243,36 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
     }
     return [...map.values()].sort(compareProductCodes)
   },[monthlyMenuSales])
+
+  const exportMenuSales = async () => {
+    if (!permissions.export || !filtered.length) return
+    setExporting(true)
+    setMessage("")
+    setLoadError("")
+    try {
+      const sales = await getMenuSalesForRecords(filtered.map((record) => record.id))
+      const daily = new Map<string,{date:string;store:string;quantity:number;amount:number}>()
+      for (const sale of sales) {
+        const key = `${sale.businessDate}:${sale.storeId}`
+        const row = daily.get(key) ?? {date:sale.businessDate,store:storeName(sale.storeId),quantity:0,amount:0}
+        row.quantity += sale.quantity
+        row.amount += sale.quantity * sale.unitPrice
+        daily.set(key,row)
+      }
+      const { downloadManagementWorkbook } = await import("../lib/managementWorkbook")
+      const dates = filtered.map((record) => record.businessDate).sort()
+      await downloadManagementWorkbook([
+        { name:"營業紀錄",headers:["日期","門市","現金","電子支付","外送平台","員工刷餐","月結客戶","待結款項","收入合計","備註"],rows:filtered.map((record)=>[record.businessDate,storeName(record.storeId),record.cashAmount,record.electronicPaymentAmount,record.deliveryPlatformAmount,record.employeeMealCardAmount,record.monthlyCustomerAmount,record.pendingSettlementAmount,record.revenue,record.note]) },
+        { name:"菜單銷售明細",headers:["日期","門市","菜單代碼","菜單品項","餐數","本店單價","金額"],rows:sales.map((sale)=>[sale.businessDate,storeName(sale.storeId),sale.code,sale.name,sale.quantity,sale.unitPrice,sale.quantity*sale.unitPrice]) },
+        { name:"每日菜單合計",headers:["日期","門市","總餐數","金額"],rows:[...daily.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.store.localeCompare(b.store,"zh-TW")).map((row)=>[row.date,row.store,row.quantity,row.amount]) },
+      ],{start:dates[0],end:dates.at(-1)!,storeLabel:storeFilter?storeName(storeFilter):"所有可查看門市",storeNames:[...new Set(filtered.map((record)=>storeName(record.storeId)))],foodCostCategoryLabels:[],wasteRatioBasis:"revenue"})
+      setMessage("✓ 菜單銷售 Excel 已下載")
+    } catch (error) {
+      setLoadError(errorMessage(error,"匯出失敗"))
+    } finally {
+      setExporting(false)
+    }
+  }
 
   const updateAttendance = (employeeId: string, patch: Partial<BusinessDayAttendance>) => {
     setMessage("")
@@ -431,11 +462,12 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
         <PrimaryButton onClick={() => void save()} disabled={saving || loadingDay || !form.storeId || (mode === "update" ? !permissions.update : !permissions.create)}>{saving ? <Loader2 size={16} className="animate-spin"/> : <Save size={16}/>} {saving ? "儲存中..." : mode === "update" ? "更新" : "儲存"}</PrimaryButton>
       </div>
     </Panel> : tab === "records" ? <Panel className="mt-5">
-      <div className="grid gap-3 border-b border-zinc-800 p-5 md:grid-cols-[1fr_180px_180px]"><div className="relative"><Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500"/><input className={`${inputClass} pl-11`} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜尋日期、門市、備註..."/></div><input className={inputClass} type="month" value={month} onChange={(event) => setMonth(event.target.value)}/><select className={inputClass} value={storeFilter} onChange={(event) => setStoreFilter(event.target.value)}><option value="">所有門市</option>{stores.map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}</select></div>
+      <div className="grid gap-3 border-b border-zinc-800 p-5 md:grid-cols-[1fr_180px_180px]"><div className="relative"><Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500"/><input className={`${inputClass} pl-11`} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜尋日期、門市、備註..."/></div><input className={inputClass} type="month" value={month} onChange={(event) => setMonth(event.target.value)}/><select className={inputClass} value={storeFilter} onChange={(event) => setStoreFilter(event.target.value)}><option value="">所有門市</option>{stores.map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}</select>{permissions.export && <div className="md:col-span-3 flex flex-wrap items-center gap-3"><SecondaryButton onClick={() => void exportMenuSales()} disabled={exporting || !filtered.length}>{exporting?<Loader2 size={16} className="animate-spin"/>:<Download size={16}/>}匯出菜單銷售 Excel</SecondaryButton><span className="text-xs text-zinc-500">依目前月份、門市與搜尋結果匯出 .xlsx</span></div>}</div>
+      {(loadError || message) && <div role="status" className={`px-5 py-3 text-sm ${loadError?"text-red-400":"text-zinc-300"}`}>{loadError || message}</div>}
       <div className="overflow-x-auto">{filtered.length === 0 ? <EmptyState text="目前沒有符合條件的營業紀錄"/> : <table className="w-full min-w-[1300px] text-sm"><thead className="bg-[#050505] text-left text-xs text-zinc-500"><tr><th className="px-5 py-4">日期</th><th className="px-5 py-4">門市</th><th className="px-5 py-4 text-right">收入合計</th><th className="px-5 py-4 text-right">現金</th><th className="px-5 py-4 text-right">電子支付</th><th className="px-5 py-4 text-right">外送平台</th><th className="px-5 py-4 text-right">員工刷餐</th><th className="px-5 py-4 text-right">月結客戶</th><th className="px-5 py-4 text-right">待結款項</th><th className="px-5 py-4">備註</th><th className="px-5 py-4 text-right">操作</th></tr></thead><tbody>{filtered.map((record) => <tr key={record.id} className="border-t border-zinc-800 hover:bg-white/[0.02]"><td className="px-5 py-4 text-zinc-300">{record.businessDate}</td><td className="px-5 py-4 text-zinc-200">{storeName(record.storeId)}</td><td className="px-5 py-4 text-right font-medium text-white">{formatMoney(record.revenue)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.cashAmount)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.electronicPaymentAmount)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.deliveryPlatformAmount)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.employeeMealCardAmount)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.monthlyCustomerAmount)}</td><td className="px-5 py-4 text-right text-zinc-300">{formatMoney(record.pendingSettlementAmount)}</td><td className="max-w-64 truncate px-5 py-4 text-zinc-500">{record.note || "—"}</td><td className="px-5 py-4 text-right">{permissions.update && <button onClick={() => edit(record)} className="mr-1 rounded-lg p-2 text-zinc-500 hover:bg-zinc-800 hover:text-white"><Edit3 size={15}/></button>}{permissions.delete && <button onClick={() => void remove(record)} className="rounded-lg p-2 text-zinc-500 hover:bg-red-500/10 hover:text-red-400"><Trash2 size={15}/></button>}</td></tr>)}</tbody></table>}</div>
     </Panel> : null}
 
-    {tab === "products" && <Panel className="mt-5" title="菜單統計" subtitle="菜單售價小計用於核對銷售數量，不再加到已填的營業額；食材成本依儲存當時配方。">
+    {tab === "products" && <Panel className="mt-5" title="菜單統計" subtitle="營業額依已填餐數與該店售價計算；食材成本依儲存當時配方。">
       <div className="grid gap-3 border-b border-zinc-800 p-5 sm:grid-cols-[1fr_180px_180px]"><div className="relative"><Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500"/><input className={`${inputClass} pl-11`} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜尋日期、門市、備註..."/></div><input className={inputClass} type="month" value={month} onChange={(event) => setMonth(event.target.value)}/><select className={inputClass} value={storeFilter} onChange={(event) => setStoreFilter(event.target.value)}><option value="">所有門市</option>{stores.map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}</select></div>
       {loadError && <p className="px-5 py-3 text-sm text-red-400">{loadError}</p>}
       <div className="border-b border-zinc-800 p-5"><div className="mb-3 text-sm font-medium text-white">菜單銷售</div>{productsLoading ? <div className="text-sm text-zinc-400">統計中…</div> : menuSummary.length ? <div className="overflow-x-auto"><table className="w-full min-w-[650px] text-sm"><thead className="bg-zinc-950 text-left text-zinc-300"><tr><th className="px-4 py-3">代碼</th><th className="px-4 py-3">菜單</th><th className="px-4 py-3 text-right">餐數</th><th className="px-4 py-3 text-right">售價小計</th><th className="px-4 py-3 text-right">參考食材成本</th><th className="px-4 py-3 text-right">參考毛利</th></tr></thead><tbody>{menuSummary.map((row) => <tr key={row.code} className="border-t border-zinc-800"><td className="px-4 py-3 text-zinc-400">{row.code}</td><td className="px-4 py-3 text-white">{row.name}</td><td className="px-4 py-3 text-right tabular-nums">{row.quantity.toLocaleString("zh-TW")}</td><td className="px-4 py-3 text-right tabular-nums">{formatMoney(row.salesAmount)}</td><td className="px-4 py-3 text-right tabular-nums">{formatMoney(row.foodCost)}</td><td className="px-4 py-3 text-right tabular-nums">{formatMoney(row.salesAmount-row.foodCost)}</td></tr>)}</tbody></table></div> : <div className="text-sm text-zinc-500">查詢期間尚無菜單銷售紀錄</div>}</div>
