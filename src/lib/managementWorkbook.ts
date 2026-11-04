@@ -543,7 +543,7 @@ function addSummarySheet(workbook: ExcelJS.Workbook, sheets: WorkbookSheet[], op
     horizontalBarChart("報廢品項排行", wasteItems),
   ]
   ;[[0, 29], [6, 29], [0, 47], [6, 47], [0, 65], [6, 65]].forEach(([col, row], index) => addChart(workbook, sheet, charts[index], col, row))
-  sheet.getCell("A84").value = "切換門市：點選下方同名工作表分頁，該頁數字與圖表均已依門市計算。月結與待結計入營業收入，但尚未收款；同一筆銷售只記一次，收款時不可再次計入新營收。明細保留全部可匯出門市，並可用表格篩選。固定成本按期間天數分攤；成本與營運餘額僅計入本次選取的項目。"
+  sheet.getCell("A84").value = `月結與待結計入營業收入，但尚未收款；同一筆銷售只記一次，收款時不可再次計入新營收。${options.storeLabel === "所有可查看門市" || options.storeLabel === "全部門市" ? "明細包含全部可匯出門市。" : `明細僅包含${options.storeLabel}。`}固定成本按期間天數分攤；成本與營運餘額僅計入本次選取的項目。`
   sheet.mergeCells("A84:L86")
   sheet.getCell("A84").font = { name: "Arial", size: 10, color: { argb: "FF64748B" } }
   sheet.getCell("A84").alignment = { wrapText: true, vertical: "middle" }
@@ -555,17 +555,22 @@ export async function buildManagementWorkbook(sheets: WorkbookSheet[], options: 
   const workbook = new ExcelJSRuntime.Workbook()
   workbook.creator = "六星便當營運管理"
   workbook.created = new Date()
-  if (sheets.length > 0 && sheets.every((sheet) => ["菜單銷售明細", "每日菜單合計", "門市菜單合計"].includes(sheet.name))) {
-    sheets.forEach((sheet, index) => addDetailSheet(workbook, sheet, index, options))
+  const selectedStore = options.storeLabel === "所有可查看門市" || options.storeLabel === "全部門市" ? "" : options.storeLabel
+  const exportSheets = selectedStore ? sheets.map((source) => {
+    const storeColumn = source.headers.indexOf("門市") >= 0 ? source.headers.indexOf("門市") : source.headers.indexOf("主要門市")
+    return storeColumn < 0 ? source : { ...source, rows: source.rows.filter((row) => String(row[storeColumn]) === selectedStore) }
+  }) : sheets
+  if (exportSheets.length > 0 && exportSheets.every((sheet) => ["菜單銷售明細", "每日菜單合計", "門市菜單合計"].includes(sheet.name))) {
+    exportSheets.forEach((sheet, index) => addDetailSheet(workbook, sheet, index, options))
     return workbook
   }
-  const storeLabels = [...new Set((options.storeNames ?? []).filter(Boolean))]
-  const reportOptions = { ...options, allRevenue: sumColumn(byName(sheets, "營業紀錄"), "收入合計"), allHours: sumColumn(byName(sheets, "排班紀錄"), "工時"), allPeople: byName(sheets, "人員名單")?.rows.length ?? 0 }
+  const storeLabels = [...new Set((options.storeNames ?? []).filter((name) => name && (!selectedStore || name === selectedStore)))]
+  const reportOptions = { ...options, allRevenue: sumColumn(byName(exportSheets, "營業紀錄"), "收入合計"), allHours: sumColumn(byName(exportSheets, "排班紀錄"), "工時"), allPeople: byName(exportSheets, "人員名單")?.rows.length ?? 0 }
   const selected = options.storeLabel === "所有可查看門市" ? "全部門市" : options.storeLabel
-  const labels = [selected, ...storeLabels, "全部門市"].filter((label, index, all) => all.indexOf(label) === index)
+  const labels = selected === "全部門市" ? [selected, ...storeLabels].filter((label, index, all) => all.indexOf(label) === index) : [selected]
   const dashboardTabs: Array<{ label: string; name: string }> = []
   labels.forEach((label, index) => {
-    const scoped = label === "全部門市" ? sheets : sheets.map((source) => {
+    const scoped = label === "全部門市" ? exportSheets : exportSheets.map((source) => {
       const storeColumn = source.headers.indexOf("門市") >= 0 ? source.headers.indexOf("門市") : source.headers.indexOf("主要門市")
       return storeColumn < 0 ? source : { ...source, rows: source.rows.filter((row) => String(row[storeColumn]) === label) }
     })
@@ -585,8 +590,8 @@ export async function buildManagementWorkbook(sheets: WorkbookSheet[], options: 
       cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: target === name ? "FF18181B" : "FFF4F4F5" } }
     })
   })
-  addOperationalAnalysis(workbook, sheets, options, storeLabels)
-  sheets.forEach((sheet, index) => addDetailSheet(workbook, sheet, index, options))
+  addOperationalAnalysis(workbook, exportSheets, options, storeLabels)
+  exportSheets.forEach((sheet, index) => addDetailSheet(workbook, sheet, index, options))
   return workbook
 }
 
@@ -598,5 +603,6 @@ export async function downloadManagementWorkbook(sheets: WorkbookSheet[], option
   await verified.xlsx.load(buffer)
   if (verified.worksheets.length !== workbook.worksheets.length || verified.getWorksheet(workbook.worksheets[0].name)?.name !== workbook.worksheets[0].name)
     throw new Error("Excel 工作簿驗證失敗，檔案未下載。")
-  downloadExcel(`六星營運報表_${options.start}_${options.end}.xlsx`, buffer)
+  const storeSuffix = options.storeLabel === "所有可查看門市" || options.storeLabel === "全部門市" ? "" : `_${options.storeLabel.replace(/[\\/:*?"<>|]/g,"_")}`
+  downloadExcel(`六星營運報表${storeSuffix}_${options.start}_${options.end}.xlsx`, buffer)
 }

@@ -61,9 +61,8 @@ export default function ExportDataPanel({ stores, settings }: { stores: Store[];
     })
   }, [allowed])
   const storeName = (id?: string) => stores.find((store) => store.id === id)?.name ?? (id || "尚未綁定")
-  // Keep every store the account may export in the workbook; the selected store
-  // only chooses which dashboard tab opens first.
-  const inStore = (id?: string) => !id || stores.some((store) => store.id === id)
+  const inStore = (id?: string) => id ? stores.some((store) => store.id === id && (!storeId || store.id === storeId)) : !storeId
+  const exportStores = stores.filter((store) => !storeId || store.id === storeId)
 
   const runExport = async () => {
     const permitted = selected.filter((id) => allowed.includes(id))
@@ -110,8 +109,8 @@ export default function ExportDataPanel({ stores, settings }: { stores: Store[];
           const employees = await getEmployees(); const employeeName = (employeeId: string) => employees.find((e) => e.id === employeeId)?.name ?? employeeId
           const rows = (await getSchedules()).filter((r) => r.scheduleDate >= start && r.scheduleDate <= end && inStore(r.storeId))
           sheets.push({ name: exportLabels[id], headers: ["日期","門市","員工","班別","開始","結束","工時","休假","假別","備註"], rows: rows.map((r) => [r.scheduleDate,storeName(r.storeId),employeeName(r.employeeId),r.shiftName,r.startTime,r.endTime,scheduleHours(r),r.isLeave ? "是" : "否",r.leaveType ?? "",r.note]) })
-          const laborRows = await getLaborCostRows(start, end, stores.map((store) => store.id))
-          sheets.push({ name: "人事成本", headers: ["日期","門市","員工","人事成本"], rows: laborRows.map((r) => [r.costDate,storeName(r.storeId),employeeName(r.employeeId),r.laborCost]) })
+          const laborRows = await getLaborCostRows(start, end, exportStores.map((store) => store.id))
+          sheets.push({ name: "人事成本", headers: ["日期","門市","員工","人事成本"], rows: laborRows.filter((row) => inStore(row.storeId)).map((r) => [r.costDate,storeName(r.storeId),employeeName(r.employeeId),r.laborCost]) })
         }
       }
       setMessage("正在排版報表與圖表…")
@@ -119,7 +118,7 @@ export default function ExportDataPanel({ stores, settings }: { stores: Store[];
         start,
         end,
         storeLabel: storeId ? storeName(storeId) : "所有可查看門市",
-        storeNames: stores.filter((store) => store.active).map((store) => store.name),
+        storeNames: exportStores.filter((store) => store.active).map((store) => store.name),
         foodCostCategoryLabels: settings.purchaseCategoryDefinitions.filter((category) => settings.foodCostCategories.includes(category.id)).map((category) => category.name),
         foodCostSuppliers: suppliersForReport.map((supplier) => ({ name: supplier.name, category: settings.purchaseCategoryDefinitions.find((category) => category.id === supplier.category)?.name ?? supplier.category ?? "", include: Boolean(supplier.countsAsFoodCost) })),
         wasteRatioBasis: settings.wasteRatioBasis,
@@ -134,7 +133,7 @@ export default function ExportDataPanel({ stores, settings }: { stores: Store[];
     <div className="grid gap-5 p-6 md:grid-cols-3">
       <Field label="開始日期"><input className={inputClass} type="date" value={start} onChange={(e) => setStart(e.target.value)} /></Field>
       <Field label="結束日期"><input className={inputClass} type="date" value={end} onChange={(e) => setEnd(e.target.value)} /></Field>
-      <Field label="開啟時顯示門市"><select className={inputClass} value={storeId} onChange={(e) => setStoreId(e.target.value)}><option value="">全部門市</option>{stores.filter((store) => store.active).map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}</select></Field>
+      <Field label="匯出門市"><select className={inputClass} value={storeId} onChange={(e) => setStoreId(e.target.value)}><option value="">全部門市</option>{stores.filter((store) => store.active).map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}</select></Field>
       <fieldset className="min-w-0 md:col-span-3"><legend className="mb-2 text-xs font-medium text-zinc-400">匯出項目</legend>
         {allowed.length > 0 && <div className="mb-3 flex flex-wrap gap-2"><SecondaryButton onClick={() => setSelected(allowed)}>全部選取</SecondaryButton><SecondaryButton onClick={() => setSelected([])}>全部取消</SecondaryButton></div>}
         {allowed.length ? <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{allowed.map((id) => <label key={id} className="flex items-center gap-3 rounded-md border border-zinc-800 bg-[#050505] px-4 py-3 text-sm text-zinc-300"><input type="checkbox" checked={selected.includes(id)} onChange={(e) => setSelected(e.target.checked ? [...selected, id] : selected.filter((item) => item !== id))} />{exportLabels[id]}</label>)}</div> : <div className="rounded-md border border-zinc-800 p-5 text-sm text-zinc-500">目前沒有任何可匯出的項目，請由超級管理員開啟對應功能的查看與匯出權限。</div>}
