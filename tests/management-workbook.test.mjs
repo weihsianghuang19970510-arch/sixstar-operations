@@ -96,3 +96,14 @@ assert.equal(categories.getCell('B6').value, '進貨分類')
 assert.equal(categories.getCell('C7').value, '卜蜂')
 assert.equal(categories.getCell('E7').value, 1)
 console.log('PASS: management XLSX roundtrip, 24 KPIs, 3 analysis tabs, store separation, fixed-cost allocation, omitted-cost transparency')
+
+const menuOnly = await buildManagementWorkbook([
+  { name:'菜單銷售明細',headers:['日期','門市','店型','菜單代碼','菜單品項','餐數','本店單價','原價金額'],rows:[['2026-09-01','大業店','一般門市','M001','雞腿',2,108,216]] },
+  { name:'每日菜單合計',headers:['日期','門市','店型','總餐數','原價金額','實際營業額','原價與實收差額','計價狀態'],rows:[['2026-09-01','大業店','一般門市',2,216,200,16,'完整']] },
+  { name:'門市菜單合計',headers:['門市','有銷售天數','總餐數','原價金額','實際營業額','原價與實收差額'],rows:[['大業店',1,2,216,200,16]] },
+], options)
+const menuOnlyReopened = new ExcelJS.Workbook()
+await menuOnlyReopened.xlsx.load(await menuOnly.xlsx.writeBuffer())
+assert.deepEqual(menuOnlyReopened.worksheets.map(sheet => sheet.name), ['菜單銷售明細','每日菜單合計','門市菜單合計'])
+assert.equal(menuOnlyReopened.getWorksheet('每日菜單合計').getCell('G5').value,16)
+console.log('PASS: menu-only XLSX contains three selected sales sheets and opens cleanly')

@@ -24,9 +24,10 @@ import {
   type SystemSettings,
 } from "../types/domain"
 
-type ExportId = "business" | "purchases" | "waste" | "fixedCosts" | "variableCosts" | "people" | "schedule"
+type ExportId = "business" | "menuSales" | "purchases" | "waste" | "fixedCosts" | "variableCosts" | "people" | "schedule"
 const exportLabels: Record<ExportId, string> = {
   business: "營業紀錄",
+  menuSales: "菜單銷售（品項／餐數／金額）",
   purchases: "進貨紀錄",
   waste: "報廢紀錄",
   fixedCosts: "固定成本",
@@ -43,7 +44,7 @@ export default function ExportDataPanel({ stores, settings }: { stores: Store[];
   const variableCosts = useModulePermissions("variableCosts")
   const people = useModulePermissions("people")
   const schedule = useModulePermissions("schedule")
-  const permissionMap: Record<ExportId, { view: boolean; export: boolean }> = { business, purchases, waste, fixedCosts, variableCosts, people, schedule }
+  const permissionMap: Record<ExportId, { view: boolean; export: boolean }> = { business, menuSales: business, purchases, waste, fixedCosts, variableCosts, people, schedule }
   const allowed = useMemo(() => (Object.keys(exportLabels) as ExportId[]).filter((id) => permissionMap[id].view && permissionMap[id].export), [business, purchases, waste, fixedCosts, variableCosts, people, schedule])
   const [selected, setSelected] = useState<ExportId[]>([])
   const initializedSelection = useRef(false)
@@ -72,11 +73,16 @@ export default function ExportDataPanel({ stores, settings }: { stores: Store[];
     try {
       const sheets: WorkbookSheet[] = []
       const suppliersForReport = permitted.includes("purchases") ? await getAllSuppliers() : []
+      let businessRowsPromise: ReturnType<typeof getBusinessRecords> | null = null
+      const loadBusinessRows = async () => (await (businessRowsPromise ??= getBusinessRecords({ start, end }))).filter((row) => inStore(row.storeId))
       for (const [index, id] of permitted.entries()) {
         setMessage(`正在整理 ${exportLabels[id]}（${index + 1}/${permitted.length}）…`)
         if (id === "business") {
-          const rows = (await getBusinessRecords({ start, end })).filter((r) => inStore(r.storeId))
+          const rows = await loadBusinessRows()
           sheets.push({ name: exportLabels[id], headers: ["日期","門市","現金","電子支付","外送平台","員工刷餐","月結客戶","待結款項","收入合計","備註"], rows: rows.map((r) => [r.businessDate,storeName(r.storeId),r.cashAmount,r.electronicPaymentAmount,r.deliveryPlatformAmount,r.employeeMealCardAmount,r.monthlyCustomerAmount,r.pendingSettlementAmount,r.revenue,r.note]) })
+        }
+        if (id === "menuSales") {
+          const rows = await loadBusinessRows()
           const sales = await getMenuSalesForRecords(rows.map((row) => row.id))
           sheets.push(...menuSalesExportSheets(rows,sales,stores))
         }
@@ -118,13 +124,13 @@ export default function ExportDataPanel({ stores, settings }: { stores: Store[];
         foodCostSuppliers: suppliersForReport.map((supplier) => ({ name: supplier.name, category: settings.purchaseCategoryDefinitions.find((category) => category.id === supplier.category)?.name ?? supplier.category ?? "", include: Boolean(supplier.countsAsFoodCost) })),
         wasteRatioBasis: settings.wasteRatioBasis,
       })
-      setMessage(`已匯出門市儀表板、每日營運、門市績效、菜單銷售明細與每日菜單合計等 ${sheets.length} 個工作表。`)
+      setMessage(`已匯出 ${permitted.map((id) => exportLabels[id]).join("、")}，共 ${sheets.length} 個資料工作表。`)
     } catch (error) {
       setMessage(error instanceof Error ? `匯出失敗：${error.message}` : "匯出失敗")
     } finally { setExporting(false) }
   }
 
-  return <Panel className="mt-5" title="資料匯出" subtitle="專業 Excel .xlsx 報表：門市儀表板、逐日營運、跨店績效、分類與供應商分析，附原始明細及圖表；僅包含有權限的項目。">
+  return <Panel className="mt-5" title="資料匯出" subtitle="選擇要匯出的內容；菜單銷售可單獨勾選，包含各店每日品項、餐數、原價金額與實際營業額。">
     <div className="grid gap-5 p-6 md:grid-cols-3">
       <Field label="開始日期"><input className={inputClass} type="date" value={start} onChange={(e) => setStart(e.target.value)} /></Field>
       <Field label="結束日期"><input className={inputClass} type="date" value={end} onChange={(e) => setEnd(e.target.value)} /></Field>

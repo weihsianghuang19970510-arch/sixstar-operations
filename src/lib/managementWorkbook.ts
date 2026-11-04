@@ -555,6 +555,10 @@ export async function buildManagementWorkbook(sheets: WorkbookSheet[], options: 
   const workbook = new ExcelJSRuntime.Workbook()
   workbook.creator = "六星便當營運管理"
   workbook.created = new Date()
+  if (sheets.length > 0 && sheets.every((sheet) => ["菜單銷售明細", "每日菜單合計", "門市菜單合計"].includes(sheet.name))) {
+    sheets.forEach((sheet, index) => addDetailSheet(workbook, sheet, index, options))
+    return workbook
+  }
   const storeLabels = [...new Set((options.storeNames ?? []).filter(Boolean))]
   const reportOptions = { ...options, allRevenue: sumColumn(byName(sheets, "營業紀錄"), "收入合計"), allHours: sumColumn(byName(sheets, "排班紀錄"), "工時"), allPeople: byName(sheets, "人員名單")?.rows.length ?? 0 }
   const selected = options.storeLabel === "所有可查看門市" ? "全部門市" : options.storeLabel
