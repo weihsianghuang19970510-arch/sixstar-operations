@@ -8,6 +8,7 @@ import { loadBusinessDay, loadStoreEmployeeOptions, saveBusinessDay, type Busine
 import { getProducts, getStores } from "../data/settings"
 import { getMenuItems, getMenuSalesForRecords, type MenuItem, type MenuSale } from "../data/menu"
 import { compareProductCodes } from "../lib/productSort"
+import { menuSalesExportSheets } from "../lib/menuSalesExport"
 import { useModulePermissions } from "../context/PermissionContext"
 import { currentMonthLocal, formatMoney, parseMoney, todayLocalISO, type BusinessRecord, type BusinessRecordForm, type Product, type Store } from "../types/domain"
 
@@ -195,6 +196,7 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
   }
 
   const storeName = (id: string) => stores.find((store) => store.id === id)?.name ?? id
+  const isFactory = stores.find((store) => store.id === form.storeId)?.storeType === "factory"
   const income = parseMoney(form.cashAmount) + parseMoney(form.electronicPaymentAmount) + parseMoney(form.deliveryPlatformAmount) + parseMoney(form.employeeMealCardAmount) + parseMoney(form.monthlyCustomerAmount) + parseMoney(form.pendingSettlementAmount)
   const menuSubtotal = Object.entries(menuQuantities).reduce((total,[id,value]) => {
     const menu=menus.find((item) => item.id===id)
@@ -251,20 +253,11 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
     setLoadError("")
     try {
       const sales = await getMenuSalesForRecords(filtered.map((record) => record.id))
-      const daily = new Map<string,{date:string;store:string;quantity:number;amount:number}>()
-      for (const sale of sales) {
-        const key = `${sale.businessDate}:${sale.storeId}`
-        const row = daily.get(key) ?? {date:sale.businessDate,store:storeName(sale.storeId),quantity:0,amount:0}
-        row.quantity += sale.quantity
-        row.amount += sale.quantity * sale.unitPrice
-        daily.set(key,row)
-      }
       const { downloadManagementWorkbook } = await import("../lib/managementWorkbook")
       const dates = filtered.map((record) => record.businessDate).sort()
       await downloadManagementWorkbook([
         { name:"營業紀錄",headers:["日期","門市","現金","電子支付","外送平台","員工刷餐","月結客戶","待結款項","收入合計","備註"],rows:filtered.map((record)=>[record.businessDate,storeName(record.storeId),record.cashAmount,record.electronicPaymentAmount,record.deliveryPlatformAmount,record.employeeMealCardAmount,record.monthlyCustomerAmount,record.pendingSettlementAmount,record.revenue,record.note]) },
-        { name:"菜單銷售明細",headers:["日期","門市","菜單代碼","菜單品項","餐數","本店單價","金額"],rows:sales.map((sale)=>[sale.businessDate,storeName(sale.storeId),sale.code,sale.name,sale.quantity,sale.unitPrice,sale.quantity*sale.unitPrice]) },
-        { name:"每日菜單合計",headers:["日期","門市","總餐數","金額"],rows:[...daily.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.store.localeCompare(b.store,"zh-TW")).map((row)=>[row.date,row.store,row.quantity,row.amount]) },
+        ...menuSalesExportSheets(filtered,sales,stores),
       ],{start:dates[0],end:dates.at(-1)!,storeLabel:storeFilter?storeName(storeFilter):"所有可查看門市",storeNames:[...new Set(filtered.map((record)=>storeName(record.storeId)))],foodCostCategoryLabels:[],wasteRatioBasis:"revenue"})
       setMessage("✓ 菜單銷售 Excel 已下載")
     } catch (error) {
@@ -327,6 +320,14 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
       if (mode === "update" && !permissions.update) throw new Error("你沒有修改營業紀錄的權限")
       if (mode === "create" && !permissions.create) throw new Error("你沒有新增營業紀錄的權限")
       if (!form.businessDate || !form.storeId) throw new Error("請選擇日期與門市")
+      if (!Object.values(menuQuantities).some((value) => Number(value) > 0)) throw new Error("請至少填寫一項菜單餐數")
+      if (!isFactory && income <= 0) throw new Error("一般門市請填寫實際金額")
+      if (isFactory) {
+        const missingPrice = Object.entries(menuQuantities).find(([id,value]) => Number(value)>0 &&
+          !(existingMenuSales.find((sale) => sale.menuItemId===id && sale.quantity===Number(value))?.unitPrice ||
+            menus.find((menu) => menu.id===id)?.stores.find((price) => price.storeId===form.storeId && price.active)?.price))
+        if (missingPrice) throw new Error("科技廠菜單售價尚未設定，請先到系統設定 → 菜單填寫此店售價")
+      }
       const invalidPartTime = attendance.find((row) => row.employeeTypeCode === "part_time" && (!row.actualStartTime || !row.actualEndTime))
       if (invalidPartTime) throw new Error(`${invalidPartTime.employeeName} 為工讀人員，請填寫實際時數`)
       setSaving(true)
@@ -383,17 +384,18 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
         <Field label="門市"><select className={inputClass} value={form.storeId} onChange={(event) => changeContext(form.businessDate, event.target.value)}><option value="">請選擇門市</option>{stores.map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}</select></Field>
 
         {loadingDay ? <div className="md:col-span-2 grid gap-3 md:grid-cols-2"><div className="loading-sheen h-20 rounded-md border border-zinc-900 bg-[#070707]"/><div className="loading-sheen h-20 rounded-md border border-zinc-900 bg-[#070707]"/></div> : <>
-          <Field label="現金"><input className={inputClass} type="number" min="0" placeholder="0" value={form.cashAmount} onChange={(event) => { setMessage(""); setForm({ ...form, cashAmount: event.target.value }) }} /></Field>
+          {!isFactory && <><Field label="現金"><input className={inputClass} type="number" min="0" placeholder="0" value={form.cashAmount} onChange={(event) => { setMessage(""); setForm({ ...form, cashAmount: event.target.value }) }} /></Field>
           <Field label="電子支付"><input className={inputClass} type="number" min="0" placeholder="0" value={form.electronicPaymentAmount} onChange={(event) => { setMessage(""); setForm({ ...form, electronicPaymentAmount: event.target.value }) }} /></Field>
           <Field label="外送平台"><input className={inputClass} type="number" min="0" placeholder="0" value={form.deliveryPlatformAmount} onChange={(event) => { setMessage(""); setForm({ ...form, deliveryPlatformAmount: event.target.value }) }} /></Field>
           <Field label="員工刷餐"><input className={inputClass} type="number" min="0" step="0.01" placeholder="0" value={form.employeeMealCardAmount} onChange={(event) => { setMessage(""); setForm({ ...form, employeeMealCardAmount: event.target.value }) }} /></Field>
           <Field label="月結客戶"><input className={inputClass} type="number" min="0" step="0.01" placeholder="0" value={form.monthlyCustomerAmount} onChange={(event) => { setMessage(""); setForm({ ...form, monthlyCustomerAmount: event.target.value }) }} /></Field>
           <Field label="待結款項"><input className={inputClass} type="number" min="0" step="0.01" placeholder="0" value={form.pendingSettlementAmount} onChange={(event) => { setMessage(""); setForm({ ...form, pendingSettlementAmount: event.target.value }) }} /></Field>
-          <Field label="今日營業額（菜單餐數 × 本店售價）" wide><div className="flex h-14 items-center rounded-md border border-zinc-700 bg-black px-4 text-2xl font-semibold text-white">{formatMoney(Object.values(menuQuantities).some((value) => Number(value) > 0) ? menuSubtotal : income)}</div></Field>
-          <div className="md:col-span-2 text-xs text-zinc-400">收款與待結合計 {formatMoney(income)}，其中月結與待結 {formatMoney(unsettled)}。已填菜單餐數時，營業額只依餐數與門市售價計算；收款欄位供對帳，不再重複加進營業額。未填菜單的舊紀錄沿用收款合計。</div>
+          <Field label="菜單原價估算（餐數 × 本店售價）" wide><div className="flex h-14 items-center rounded-md border border-zinc-700 bg-black px-4 text-2xl font-semibold text-white">{formatMoney(menuSubtotal)}</div></Field>
+          <div className="md:col-span-2 rounded-md border border-zinc-800 bg-[#080808] p-4 text-sm text-zinc-300"><div className="flex justify-between gap-3"><span>實際收款與應收合計</span><strong>{formatMoney(income)}</strong></div><div className="mt-2 flex justify-between gap-3"><span>原價與實收差額（折扣／其他差異）</span><strong>{formatMoney(menuSubtotal-income)}</strong></div><p className="mt-2 text-xs text-zinc-500">月結與待結 {formatMoney(unsettled)} 已列入實收與應收；差額不能推算哪項菜單或幾餐享有折扣。所有店面都需填餐數。</p></div></>}
+          {isFactory && <div className="md:col-span-2 rounded-md border border-zinc-800 bg-[#080808] p-4 text-sm text-zinc-300">科技廠只需填菜單餐數；營業額依此門市的菜單售價自動計算。</div>}
 
           <div className="md:col-span-2 overflow-hidden rounded-lg border border-zinc-700 bg-black">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3"><div><div className="text-sm font-medium text-white">當日菜單銷售</div><div className="mt-1 text-xs text-zinc-400">選擇本店菜單並填餐數，營業額依本店售價計算；配方成本與扣庫量在儲存時固定。</div></div><span className="text-xs text-zinc-400">已填 {Object.values(menuQuantities).filter((v) => Number(v)>0).length} 項</span></div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3"><div><div className="text-sm font-medium text-white">當日菜單銷售</div><div className="mt-1 text-xs text-zinc-400">選擇本店菜單並填餐數；一般門市另填實際金額，科技廠依菜單售價計算。</div></div><span className="text-xs text-zinc-400">已填 {Object.values(menuQuantities).filter((v) => Number(v)>0).length} 項</span></div>
             <div className="p-4"><Field label="選擇菜單"><select className={inputClass} value="" disabled={!form.storeId} onChange={(event) => { const id=event.target.value; if (id) setMenuQuantities((current) => ({...current,[id]:current[id] ?? ""})) }}><option value="">{form.storeId ? "請選擇此門市菜單" : "請先選擇門市"}</option>{menus.filter((menu) => menu.active && menu.stores.some((p) => p.storeId===form.storeId && p.active) && !(menu.id in menuQuantities)).map((menu) => <option key={menu.id} value={menu.id}>{menu.code} · {menu.name}</option>)}</select></Field></div>
             <div className="space-y-2 px-4 pb-4">
               {Object.entries(menuQuantities).map(([id,value]) => {
@@ -416,12 +418,12 @@ export default function BusinessRecordsPage({ createSignal = 0 }: { createSignal
                 </div>
               })}
               {!Object.keys(menuQuantities).length && <div className="rounded-md border border-dashed border-zinc-800 p-5 text-center text-sm text-zinc-500">尚未選擇菜單；可在系統設定 → 菜單建立品項。</div>}
-              {Object.values(menuQuantities).some((value) => Number(value)>0) && <div className="flex flex-wrap justify-between gap-2 rounded-md border border-zinc-800 bg-[#0b0b0b] px-4 py-3 text-sm"><span className="text-zinc-400">菜單營業額</span><strong className="text-white">{formatMoney(menuSubtotal)}</strong></div>}
+              {Object.values(menuQuantities).some((value) => Number(value)>0) && <div className="flex flex-wrap justify-between gap-2 rounded-md border border-zinc-800 bg-[#0b0b0b] px-4 py-3 text-sm"><span className="text-zinc-400">{isFactory ? "科技廠營業額" : "菜單原價估算"}</span><strong className="text-white">{formatMoney(menuSubtotal)}</strong></div>}
             </div>
           </div>
 
 
-          {attendancePermissions.view && <div className="md:col-span-2 overflow-hidden rounded-lg border border-zinc-800 bg-black">
+          {!isFactory && attendancePermissions.view && <div className="md:col-span-2 overflow-hidden rounded-lg border border-zinc-800 bg-black">
             <div className="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3.5">
               <div><div className="text-sm font-medium text-white">當日出勤</div><div className="mt-1 text-[11px] text-zinc-600">排班只作為預帶；儲存後以這裡確認的人員計算實際人事成本。</div></div>
               {(attendancePermissions.create || attendancePermissions.update) && <SecondaryButton onClick={() => void openPeople()} disabled={!form.storeId || !form.businessDate}><Plus size={15}/>新增人員</SecondaryButton>}

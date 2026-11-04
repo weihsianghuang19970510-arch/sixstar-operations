@@ -20,7 +20,7 @@ type ExportOptions = {
 type ChartDatum = { label: string; value: number }
 
 const COLORS = ["#18181B", "#B91C1C", "#52525B", "#15803D", "#A1A1AA", "#7F1D1D", "#71717A"]
-const MONEY_HEADERS = new Set(["現金", "電子支付", "外送平台", "員工刷餐", "月結客戶", "待結款項", "收入合計", "金額", "本店單價", "單位成本", "報廢金額", "人事成本", "房租", "水費", "電費", "瓦斯", "網路", "電話", "其他", "合計", "月薪", "時薪"])
+const MONEY_HEADERS = new Set(["現金", "電子支付", "外送平台", "員工刷餐", "月結客戶", "待結款項", "收入合計", "金額", "本店單價", "原價金額", "實際營業額", "原價與實收差額", "單位成本", "報廢金額", "人事成本", "房租", "水費", "電費", "瓦斯", "網路", "電話", "其他", "合計", "月薪", "時薪"])
 
 function byName(sheets: WorkbookSheet[], name: string) {
   return sheets.find((sheet) => sheet.name === name)
@@ -373,7 +373,7 @@ function addDetailSheet(workbook: ExcelJS.Workbook, source: WorkbookSheet, index
   sheet.getCell("A1").font = { name: "Arial", size: 16, bold: true, color: { argb: "FF18181B" } }
   sheet.getCell("A2").value = `${options.start} 至 ${options.end}｜${options.storeLabel}｜依帳號權限匯出`
   sheet.getCell("A2").font = { name: "Arial", size: 9, italic: true, color: { argb: "FF71717A" } }
-  const measure = source.name === "營業紀錄" ? "收入合計" : source.name === "報廢紀錄" ? "報廢金額" : source.name === "固定成本" ? "合計" : source.name === "排班紀錄" ? "工時" : source.name === "人事成本" ? "人事成本" : source.name === "人員名單" ? "" : "金額"
+  const measure = source.name === "營業紀錄" ? "收入合計" : source.name === "菜單銷售明細" ? "原價金額" : source.name === "每日菜單合計" ? "實際營業額" : source.name === "門市菜單合計" ? "" : source.name === "報廢紀錄" ? "報廢金額" : source.name === "固定成本" ? "合計" : source.name === "排班紀錄" ? "工時" : source.name === "人事成本" ? "人事成本" : source.name === "人員名單" ? "" : "金額"
   const measureIndex = source.headers.indexOf(measure)
   const storeIndex = source.headers.indexOf("門市")
   const totals = new Map<string, number>()

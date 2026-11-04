@@ -591,11 +591,12 @@ export async function getStores(includeInactive = false): Promise<Store[]> {
         code: String(row.code),
         name: String(row.name),
         active: Boolean(row.is_active),
+        storeType: row.store_type === "factory" ? "factory" : "retail",
       }));
     }
     let query = supabase
       .from("stores")
-      .select("id,code,name,is_active")
+      .select("id,code,name,is_active,store_type")
       .is("deleted_at", null)
       .order("sort_order")
       .order("code");
@@ -607,6 +608,7 @@ export async function getStores(includeInactive = false): Promise<Store[]> {
       code: String(row.code),
       name: String(row.name),
       active: Boolean(row.is_active),
+      storeType: row.store_type === "factory" ? "factory" : "retail",
     }));
   }
   const stores = readJSON<Store[]>(STORES_KEY, DEFAULT_STORES);
@@ -621,18 +623,19 @@ export async function saveStore(input: Store): Promise<Store> {
       code: next.code,
       name: next.name,
       is_active: next.active,
+      store_type: next.storeType ?? "retail",
     };
     const result = isUuid(next.id)
       ? await supabase
           .from("stores")
           .update(payload)
           .eq("id", next.id)
-          .select("id,code,name,is_active")
+          .select("id,code,name,is_active,store_type")
           .single()
       : await supabase
           .from("stores")
           .insert(payload)
-          .select("id,code,name,is_active")
+          .select("id,code,name,is_active,store_type")
           .single();
     if (result.error) throw result.error;
     return {
@@ -640,6 +643,7 @@ export async function saveStore(input: Store): Promise<Store> {
       code: String(result.data.code),
       name: String(result.data.name),
       active: Boolean(result.data.is_active),
+      storeType: result.data.store_type === "factory" ? "factory" : "retail",
     };
   }
   const stores = readJSON<Store[]>(STORES_KEY, DEFAULT_STORES),

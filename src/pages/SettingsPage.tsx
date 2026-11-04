@@ -1804,7 +1804,7 @@ export default function SettingsPage({
             {stores.map((s) => (
               <div
                 key={s.id}
-                className="grid gap-3 rounded-md border border-zinc-800 bg-[#050505] p-4 md:grid-cols-[150px_minmax(0,1fr)_100px_80px]"
+                className="grid gap-3 rounded-md border border-zinc-800 bg-[#050505] p-4 md:grid-cols-[120px_minmax(0,1fr)_150px_85px_44px]"
               >
                 <input
                   className={inputClass}
@@ -1816,6 +1816,10 @@ export default function SettingsPage({
                   value={s.name}
                   onChange={(e) => updateStore(s.id, { name: e.target.value })}
                 />
+                <select className={inputClass} aria-label={`${s.name}店型`} value={s.storeType ?? "retail"} onChange={(e) => updateStore(s.id, { storeType: e.target.value === "factory" ? "factory" : "retail" })}>
+                  <option value="retail">一般門市</option>
+                  <option value="factory">科技廠</option>
+                </select>
                 <label className="flex items-center gap-2 text-sm text-zinc-300">
                   <input
                     type="checkbox"
@@ -1844,6 +1848,7 @@ export default function SettingsPage({
                       code: `S${String(stores.length + 1).padStart(3, "0")}`,
                       name: "新門市",
                       active: true,
+                      storeType: "retail",
                     },
                   ])
                 }

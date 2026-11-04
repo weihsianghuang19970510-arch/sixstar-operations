@@ -5,7 +5,7 @@ import { supabase, supabaseConfigured } from "../lib/supabase"
 import { parseMoney, type BusinessRecordForm, type EmployeeType } from "../types/domain"
 import { getBusinessProductQuantities, saveLocalBusinessProductQuantities } from "./productQuantities"
 import { getMenuItems, getMenuSales, saveLocalMenuSales, type MenuSale } from "./menu"
-import { getProducts } from "./settings"
+import { getProducts, getStores } from "./settings"
 import {
   employeeTypeLabel,
   localAttendanceTimestamp,
@@ -290,6 +290,7 @@ export async function saveBusinessDay(form: BusinessRecordForm, attendance: Busi
   }
   for (const value of Object.values(productQuantities)) if (value.trim() && !/^\d+(?:\.\d{1,3})?$/.test(value)) throw new Error("品項數量須為非負數，最多三位小數")
   for (const value of Object.values(menuQuantities)) if (value.trim() && !/^[0-9]+$/.test(value)) throw new Error("菜單餐數須為非負整數")
+  if (!Object.values(menuQuantities).some((value) => Number(value) > 0)) throw new Error("請至少填寫一項菜單餐數")
 
   if (supabaseConfigured && supabase) {
     const payload = attendance.map((row) => ({
@@ -318,7 +319,9 @@ export async function saveBusinessDay(form: BusinessRecordForm, attendance: Busi
     if (error) throw error
     const result = (data ?? {}) as Record<string, unknown>
     const businessRecordId = String(result.business_record_id ?? "")
-    const revenue = cash + electronic + delivery + employeeMealCard + monthlyCustomer + pendingSettlement
+    const factory = (await getStores(true)).some((store) => store.id === form.storeId && store.storeType === "factory")
+    const revenue = factory ? (await getMenuSales(businessRecordId)).reduce((sum,sale) => sum + sale.quantity * sale.unitPrice,0)
+      : cash + electronic + delivery + employeeMealCard + monthlyCustomer + pendingSettlement
     return {
       businessRecordId,
       saveMode: result.save_mode === "updated" ? "updated" : "created",
@@ -329,7 +332,8 @@ export async function saveBusinessDay(form: BusinessRecordForm, attendance: Busi
   }
 
   const existing = (await getBusinessRecords()).find((record) => record.businessDate === form.businessDate && record.storeId === form.storeId)
-  const saved = existing ? await updateBusinessRecord(existing.id, form) : await createBusinessRecord(form)
+  const factory = (await getStores(true)).some((store) => store.id === form.storeId && store.storeType === "factory")
+  const saved = existing ? await updateBusinessRecord(existing.id, form, factory) : await createBusinessRecord(form, factory)
   const employees = await getEmployees()
   const byId = new Map(employees.map((employee) => [employee.id, employee]))
   const all = readLocalAttendance().filter((row) => !(row.attendanceDate === form.businessDate && row.storeId === form.storeId))
@@ -358,5 +362,6 @@ export async function saveBusinessDay(form: BusinessRecordForm, attendance: Busi
   writeLocalAttendance(all)
   saveLocalBusinessProductQuantities(saved.id, form.storeId, form.businessDate, productQuantities, await getProducts(true))
   await saveLocalMenuSales(saved.id, form.storeId, form.businessDate, menuQuantities, await getMenuItems())
-  return { businessRecordId: saved.id, saveMode: existing ? "updated" : "created", revenue: saved.revenue, attendanceCount: attendance.length, savedAt: saved.updatedAt }
+  const revenue = factory ? (await getMenuSales(saved.id)).reduce((sum,sale) => sum + sale.quantity * sale.unitPrice,0) : saved.revenue
+  return { businessRecordId: saved.id, saveMode: existing ? "updated" : "created", revenue, attendanceCount: attendance.length, savedAt: saved.updatedAt }
 }

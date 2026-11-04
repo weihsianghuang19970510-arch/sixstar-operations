@@ -15,6 +15,7 @@ export interface Store {
   code: string
   name: string
   active: boolean
+  storeType?: "retail" | "factory"
 }
 
 export const DEFAULT_STORES: Store[] = [
@@ -34,6 +35,7 @@ export interface BusinessRecord {
   storeId: ID
   /** 相容舊資料；現在由各收入管道自動加總，不再人工輸入。 */
   revenue: number
+  revenueMode?: "retail" | "factory"
   cashAmount: number
   electronicPaymentAmount: number
   deliveryPlatformAmount: number

@@ -5,13 +5,14 @@ import { deleteLocalBusinessProductQuantities } from "./productQuantities"
 import { deleteLocalMenuSales } from "./menu"
 import { getMenuSalesForRecords } from "./menu"
 import { withMenuRevenue } from "../lib/menuRevenue"
+import { getStores } from "./settings"
 
 const KEY = "sixstar_operations_business_records_v2"
 const EVENT = "sixstar-business-updated"
 const incomeFromForm = (form: BusinessRecordForm) => parseMoney(form.cashAmount) + parseMoney(form.electronicPaymentAmount) + parseMoney(form.deliveryPlatformAmount) + parseMoney(form.employeeMealCardAmount) + parseMoney(form.monthlyCustomerAmount) + parseMoney(form.pendingSettlementAmount)
 const fromRow = (row: Record<string, unknown>): BusinessRecord => ({
   id: String(row.id), businessDate: String(row.business_date), storeId: String(row.store_id),
-  revenue: Number(row.cash_amount ?? 0) + Number(row.electronic_payment_amount ?? 0) + Number(row.delivery_platform_amount ?? 0) + Number(row.employee_meal_card_amount ?? 0) + Number(row.monthly_customer_amount ?? 0) + Number(row.pending_settlement_amount ?? 0), cashAmount: Number(row.cash_amount ?? 0), electronicPaymentAmount: Number(row.electronic_payment_amount ?? 0), deliveryPlatformAmount: Number(row.delivery_platform_amount ?? 0), employeeMealCardAmount: Number(row.employee_meal_card_amount ?? 0), monthlyCustomerAmount: Number(row.monthly_customer_amount ?? 0), pendingSettlementAmount: Number(row.pending_settlement_amount ?? 0),
+  revenue: Number(row.cash_amount ?? 0) + Number(row.electronic_payment_amount ?? 0) + Number(row.delivery_platform_amount ?? 0) + Number(row.employee_meal_card_amount ?? 0) + Number(row.monthly_customer_amount ?? 0) + Number(row.pending_settlement_amount ?? 0), revenueMode: row.revenue_mode === "factory" ? "factory" : row.revenue_mode === "retail" ? "retail" : undefined, cashAmount: Number(row.cash_amount ?? 0), electronicPaymentAmount: Number(row.electronic_payment_amount ?? 0), deliveryPlatformAmount: Number(row.delivery_platform_amount ?? 0), employeeMealCardAmount: Number(row.employee_meal_card_amount ?? 0), monthlyCustomerAmount: Number(row.monthly_customer_amount ?? 0), pendingSettlementAmount: Number(row.pending_settlement_amount ?? 0),
   note: String(row.note ?? ""), createdAt: String(row.created_at), updatedAt: String(row.updated_at),
 })
 
@@ -23,22 +24,22 @@ export async function getBusinessRecords(range?: { start: string; end: string })
     if (error) throw error
     const records = (data ?? []).map((row) => fromRow(row as Record<string, unknown>))
     const sales = await getMenuSalesForRecords(records.map((record) => record.id))
-    return withMenuRevenue(records, sales)
+    return withMenuRevenue(records, sales, await getStores(true))
   }
   const records = readJSON<BusinessRecord[]>(KEY, []).filter((record)=>!range||(record.businessDate>=range.start&&record.businessDate<=range.end)).map((record) => ({ ...record, deliveryPlatformAmount: Number(record.deliveryPlatformAmount ?? 0), employeeMealCardAmount: Number(record.employeeMealCardAmount ?? 0), monthlyCustomerAmount: Number(record.monthlyCustomerAmount ?? 0), pendingSettlementAmount: Number(record.pendingSettlementAmount ?? 0), revenue: Number(record.cashAmount) + Number(record.electronicPaymentAmount) + Number(record.deliveryPlatformAmount ?? 0) + Number(record.employeeMealCardAmount ?? 0) + Number(record.monthlyCustomerAmount ?? 0) }))
   const sales = await getMenuSalesForRecords(records.map((record) => record.id))
-  return withMenuRevenue(records, sales).sort((a,b) => b.businessDate.localeCompare(a.businessDate) || b.createdAt.localeCompare(a.createdAt))
+  return withMenuRevenue(records, sales, await getStores(true)).sort((a,b) => b.businessDate.localeCompare(a.businessDate) || b.createdAt.localeCompare(a.createdAt))
 }
 
-function validate(form: BusinessRecordForm): void {
+function validate(form: BusinessRecordForm, allowZero = false): void {
   if (!form.businessDate || !form.storeId) throw new Error("請選擇日期與門市")
   const cash = parseMoney(form.cashAmount); const electronic = parseMoney(form.electronicPaymentAmount); const delivery = parseMoney(form.deliveryPlatformAmount); const employeeMealCard = parseMoney(form.employeeMealCardAmount); const monthlyCustomer = parseMoney(form.monthlyCustomerAmount); const pendingSettlement = parseMoney(form.pendingSettlementAmount)
   if ([cash, electronic, delivery, employeeMealCard, monthlyCustomer, pendingSettlement].some((value) => value < 0)) throw new Error("金額不可小於 0")
-  if (cash + electronic + delivery + employeeMealCard + monthlyCustomer + pendingSettlement <= 0) throw new Error("至少填寫一種支付方式的金額")
+  if (!allowZero && cash + electronic + delivery + employeeMealCard + monthlyCustomer + pendingSettlement <= 0) throw new Error("至少填寫一種支付方式的金額")
 }
 
-export async function createBusinessRecord(form: BusinessRecordForm): Promise<BusinessRecord> {
-  validate(form); const revenue = incomeFromForm(form)
+export async function createBusinessRecord(form: BusinessRecordForm, allowZero = false): Promise<BusinessRecord> {
+  validate(form, allowZero); const revenue = incomeFromForm(form)
   if (supabaseConfigured && supabase) {
     const { data: existing, error: checkError } = await supabase.from("business_records").select("id").eq("store_id", form.storeId).eq("business_date", form.businessDate).is("deleted_at", null).maybeSingle()
     if (checkError) throw checkError
@@ -53,8 +54,8 @@ export async function createBusinessRecord(form: BusinessRecordForm): Promise<Bu
   records.push(record); writeJSON(KEY, records, EVENT); return record
 }
 
-export async function updateBusinessRecord(id: string, form: BusinessRecordForm): Promise<BusinessRecord> {
-  validate(form); const revenue = incomeFromForm(form)
+export async function updateBusinessRecord(id: string, form: BusinessRecordForm, allowZero = false): Promise<BusinessRecord> {
+  validate(form, allowZero); const revenue = incomeFromForm(form)
   if (supabaseConfigured && supabase) {
     const { data, error } = await supabase.from("business_records").update({ business_date: form.businessDate, store_id: form.storeId, cash_amount: parseMoney(form.cashAmount), electronic_payment_amount: parseMoney(form.electronicPaymentAmount), delivery_platform_amount: parseMoney(form.deliveryPlatformAmount), employee_meal_card_amount: parseMoney(form.employeeMealCardAmount), monthly_customer_amount: parseMoney(form.monthlyCustomerAmount), pending_settlement_amount: parseMoney(form.pendingSettlementAmount), revenue: parseMoney(form.cashAmount) + parseMoney(form.electronicPaymentAmount), note: form.note.trim() || null }).eq("id", id).select("*").single()
     if (error) throw error
