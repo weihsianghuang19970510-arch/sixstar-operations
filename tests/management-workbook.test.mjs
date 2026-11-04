@@ -11,8 +11,6 @@ const excel = pathToFileURL(createRequire(import.meta.url).resolve('exceljs')).h
 const excelDownload = asModule(await compile('../src/lib/excelDownload.ts'))
 const code = (await compile('../src/lib/managementWorkbook.ts')).replace('"./excelDownload"', JSON.stringify(excelDownload)).replace('"exceljs"', JSON.stringify(excel))
 const { buildManagementWorkbook } = await import(asModule(code))
-const transparentPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL/nwAAAABJRU5ErkJggg=='
-globalThis.document = { createElement: () => ({ getContext: () => ({ fillRect() {}, fillText() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, arc() {}, closePath() {}, fill() {} }), toDataURL: () => transparentPng }) }
 
 const options = { start: '2026-09-01', end: '2026-09-21', storeLabel: '大業店', storeNames: ['大業店'], foodCostCategoryLabels: ['食材'], foodCostSuppliers: [], wasteRatioBasis: 'revenue' }
 const sources = [
@@ -22,7 +20,7 @@ const sources = [
 const book = await buildManagementWorkbook(sources, options)
 const loaded = new ExcelJS.Workbook()
 await loaded.xlsx.load(await book.xlsx.writeBuffer())
-assert.deepEqual(loaded.worksheets.map(sheet => sheet.name), ['門市_大業店', '門市績效', '每日營運', '分類與供應商', '營業紀錄', '固定成本'])
+assert.deepEqual(loaded.worksheets.map(sheet => sheet.name), ['門市_大業店', '數字來源與算法', '門市績效', '每日營運', '分類與供應商', '營業紀錄', '固定成本'])
 const summary = loaded.getWorksheet('門市_大業店')
 assert.equal(summary.getCell('A1').value, '六星便當  營運管理報告')
 assert.equal(summary.getCell('A1').fill.fgColor.argb, 'FFFFFFFF')
@@ -30,7 +28,10 @@ assert.equal(summary.getCell('A5').value, 15200)
 assert.equal(summary.getCell('D5').value, 15200)
 assert.equal(summary.getCell('G5').value, 21000)
 assert.equal(summary.getCell('J5').value, -5800)
-assert.match(summary.getCell('A84').value, /月結與待結/)
+assert.match(summary.getCell('A72').value, /月結與待結/)
+assert.equal(summary.getImages().length, 0)
+assert.equal(summary.getCell('A30').value, '每日營收｜最近 8 日')
+assert.equal(loaded.getWorksheet('數字來源與算法').getCell('C11').value, '月合計×本報表涵蓋該月日數÷該月總日數')
 assert.equal(summary.getCell('D25').value, 10000)
 assert.equal(summary.getCell('G25').value, 14000)
 assert.equal(summary.getCell('J25').value, 1200 / 15200)
@@ -112,6 +113,10 @@ const menuOnly = await buildManagementWorkbook([
 ], options)
 const menuOnlyReopened = new ExcelJS.Workbook()
 await menuOnlyReopened.xlsx.load(await menuOnly.xlsx.writeBuffer())
-assert.deepEqual(menuOnlyReopened.worksheets.map(sheet => sheet.name), ['菜單銷售明細','每日菜單合計','門市菜單合計'])
+assert.deepEqual(menuOnlyReopened.worksheets.map(sheet => sheet.name), ['數字來源與算法','餐數1_大業店_202609','菜單銷售明細','每日菜單合計','門市菜單合計'])
 assert.equal(menuOnlyReopened.getWorksheet('每日菜單合計').getCell('G5').value,16)
-console.log('PASS: menu-only XLSX contains three selected sales sheets and opens cleanly')
+assert.equal(menuOnlyReopened.getWorksheet('餐數1_大業店_202609').getCell('C6').value,2)
+assert.equal(menuOnlyReopened.getWorksheet('餐數1_大業店_202609').getCell('E6').value,2)
+assert.equal(menuOnlyReopened.getWorksheet('餐數1_大業店_202609').getCell('F6').value,216)
+assert.equal(menuOnlyReopened.worksheets.reduce((count,sheet) => count + sheet.getImages().length,0),0)
+console.log('PASS: menu-only XLSX has daily meal matrix, no embedded images, and opens cleanly')

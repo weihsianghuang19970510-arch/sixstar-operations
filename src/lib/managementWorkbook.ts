@@ -19,7 +19,6 @@ type ExportOptions = {
 
 type ChartDatum = { label: string; value: number }
 
-const COLORS = ["#18181B", "#B91C1C", "#52525B", "#15803D", "#A1A1AA", "#7F1D1D", "#71717A"]
 const MONEY_HEADERS = new Set(["現金", "電子支付", "外送平台", "員工刷餐", "月結客戶", "待結款項", "收入合計", "金額", "本店單價", "原價金額", "實際營業額", "原價與實收差額", "單位成本", "報廢金額", "人事成本", "房租", "水費", "電費", "瓦斯", "網路", "電話", "其他", "合計", "月薪", "時薪"])
 
 function byName(sheets: WorkbookSheet[], name: string) {
@@ -85,129 +84,6 @@ function groupSum(sheet: WorkbookSheet | undefined, labelHeader: string, valueHe
   return [...grouped].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value)
 }
 
-function currency(value: number) {
-  return new Intl.NumberFormat("zh-TW", { style: "currency", currency: "TWD", maximumFractionDigits: 0 }).format(value)
-}
-
-function compact(value: number) {
-  return new Intl.NumberFormat("zh-TW", { notation: "compact", maximumFractionDigits: 1 }).format(value)
-}
-
-function canvasBase(title: string, subtitle?: string) {
-  const canvas = document.createElement("canvas")
-  canvas.width = 1000
-  canvas.height = 440
-  const ctx = canvas.getContext("2d")
-  if (!ctx) throw new Error("瀏覽器無法建立圖表")
-  ctx.fillStyle = "#FFFFFF"
-  ctx.fillRect(0, 0, canvas.width, canvas.height)
-  ctx.fillStyle = "#B91C1C"
-  ctx.fillRect(38, 26, 7, 32)
-  ctx.fillStyle = "#18181B"
-  ctx.font = "700 28px Arial, sans-serif"
-  ctx.fillText(title, 60, 51)
-  if (subtitle) {
-    ctx.fillStyle = "#71717A"
-    ctx.font = "17px Arial, sans-serif"
-    ctx.fillText(subtitle, 60, 82)
-  }
-  ctx.fillStyle = "#E4E4E7"
-  ctx.fillRect(38, 95, 924, 1)
-  return { canvas, ctx }
-}
-
-function emptyChart(title: string, subtitle = "此期間沒有資料，或未選擇對應匯出項目") {
-  const { canvas, ctx } = canvasBase(title)
-  ctx.fillStyle = "#F4F4F5"
-  ctx.fillRect(38, 112, 924, 260)
-  ctx.fillStyle = "#71717A"
-  ctx.font = "22px Arial, sans-serif"
-  ctx.textAlign = "center"
-  ctx.fillText(subtitle, 500, 250)
-  return canvas.toDataURL("image/png")
-}
-
-function lineChart(title: string, data: ChartDatum[]) {
-  if (!data.length) return emptyChart(title)
-  const total = data.reduce((sum, item) => sum + item.value, 0)
-  const { canvas, ctx } = canvasBase(title, `每日收入合計  ·  期間 ${currency(total)}  ·  日均 ${currency(total / data.length)}`)
-  const left = 86, top = 112, width = 842, height = 245
-  const max = Math.max(...data.map((item) => item.value), 1)
-  ctx.strokeStyle = "#E4E4E7"
-  ctx.lineWidth = 1
-  for (let i = 0; i <= 4; i++) {
-    const y = top + height * i / 4
-    ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(left + width, y); ctx.stroke()
-    ctx.fillStyle = "#71717A"; ctx.font = "15px Arial"; ctx.textAlign = "right"
-    ctx.fillText(compact(max * (1 - i / 4)), left - 12, y + 5)
-  }
-  ctx.strokeStyle = "#B91C1C"
-  ctx.lineWidth = 4
-  ctx.lineJoin = "round"
-  ctx.beginPath()
-  data.forEach((item, index) => {
-    const x = left + (data.length === 1 ? width / 2 : width * index / (data.length - 1))
-    const y = top + height - item.value / max * height
-    if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y)
-  })
-  ctx.stroke()
-  data.forEach((item, index) => {
-    const x = left + (data.length === 1 ? width / 2 : width * index / (data.length - 1))
-    const y = top + height - item.value / max * height
-    if (data.length <= 16 || index % Math.ceil(data.length / 16) === 0 || index === data.length - 1) {
-      ctx.fillStyle = "#FFFFFF"; ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI * 2); ctx.fill()
-      ctx.fillStyle = "#B91C1C"; ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill()
-    }
-    if (index % Math.max(1, Math.ceil(data.length / 7)) === 0 || index === data.length - 1) {
-      ctx.fillStyle = "#71717A"; ctx.font = "14px Arial"; ctx.textAlign = "center"
-      ctx.fillText(item.label.slice(5), x, top + height + 28)
-    }
-  })
-  return canvas.toDataURL("image/png")
-}
-
-function donutChart(title: string, data: ChartDatum[]) {
-  const positive = data.filter((item) => item.value > 0)
-  if (!positive.length) return emptyChart(title)
-  const { canvas, ctx } = canvasBase(title, "金額與占比 · 僅顯示有資料的項目")
-  const total = positive.reduce((sum, item) => sum + item.value, 0)
-  let angle = -Math.PI / 2
-  positive.forEach((item, index) => {
-    const portion = item.value / total * Math.PI * 2
-    ctx.beginPath(); ctx.moveTo(270, 245); ctx.arc(270, 245, 125, angle, angle + portion); ctx.closePath()
-    ctx.fillStyle = COLORS[index % COLORS.length]; ctx.fill(); angle += portion
-  })
-  ctx.fillStyle = "#FFFFFF"; ctx.beginPath(); ctx.arc(270, 245, 72, 0, Math.PI * 2); ctx.fill()
-  ctx.fillStyle = "#18181B"; ctx.font = "700 25px Arial"; ctx.textAlign = "center"; ctx.fillText(compact(total), 270, 252)
-  positive.slice(0, 6).forEach((item, index) => {
-    const y = 135 + index * 47
-    ctx.fillStyle = COLORS[index % COLORS.length]; ctx.fillRect(500, y - 16, 20, 20)
-    ctx.fillStyle = "#27272A"; ctx.font = "17px Arial"; ctx.textAlign = "left"
-    ctx.fillText(item.label, 535, y)
-    ctx.fillStyle = "#52525B"; ctx.font = "16px Arial"; ctx.textAlign = "right"
-    ctx.fillText(`${currency(item.value)}  ·  ${(item.value / total * 100).toFixed(1)}%`, 945, y)
-  })
-  return canvas.toDataURL("image/png")
-}
-
-function horizontalBarChart(title: string, data: ChartDatum[], limit = 7) {
-  const rows = data.filter((item) => item.value > 0).slice(0, limit)
-  if (!rows.length) return emptyChart(title)
-  const { canvas, ctx } = canvasBase(title, "依金額排序 · 同時列出占比")
-  const max = Math.max(...rows.map((item) => item.value), 1)
-  const total = data.reduce((sum, item) => sum + Math.max(0, item.value), 0)
-  rows.forEach((item, index) => {
-    const y = 115 + index * 43
-    const width = 480 * item.value / max
-    ctx.fillStyle = "#F4F4F5"; ctx.fillRect(335, y, 480, 22)
-    ctx.fillStyle = index === 0 ? "#B91C1C" : "#27272A"; ctx.fillRect(335, y, width, 22)
-    ctx.fillStyle = "#27272A"; ctx.font = "17px Arial"; ctx.textAlign = "right"
-    const label = item.label.length > 14 ? `${item.label.slice(0, 13)}…` : item.label
-    ctx.fillText(label, 315, y + 17)
-    ctx.textAlign = "right"; ctx.font = "15px Arial"; ctx.fillText(`${compact(item.value)} · ${total ? (item.value / total * 100).toFixed(1) : "0.0"}%`, 950, y + 17)
-  })
-  return canvas.toDataURL("image/png")
-}
 
 function dailyRevenueData(sheet: WorkbookSheet | undefined) {
   return groupSum(sheet, "日期", "收入合計").sort((a, b) => a.label.localeCompare(b.label))
@@ -354,9 +230,41 @@ function addOperationalAnalysis(workbook: ExcelJS.Workbook, sources: WorkbookShe
   addAnalysisSheet(workbook, "分類與供應商", context, ["門市", "分析類型", "分類 / 項目", "金額", "同類占比"], categoryRows, ["同類占比"])
 }
 
-function addChart(workbook: ExcelJS.Workbook, sheet: ExcelJS.Worksheet, base64: string, col: number, row: number) {
-  const id = workbook.addImage({ base64, extension: "png" })
-  sheet.addImage(id, `${String.fromCharCode(65 + col)}${row + 1}:${String.fromCharCode(70 + col)}${row + 16}`)
+function cellBar(value: number, maximum: number) {
+  const count = maximum > 0 && value > 0 ? Math.max(1, Math.round(value / maximum * 12)) : 0
+  return "■".repeat(count) + "·".repeat(12 - count)
+}
+
+function addCellChart(sheet: ExcelJS.Worksheet, row: number, col: number, title: string, data: ChartDatum[], basis: string) {
+  sheet.mergeCells(row, col, row, col + 4)
+  const heading = sheet.getCell(row, col)
+  heading.value = title
+  heading.font = { name: "Arial", size: 11, bold: true, color: { argb: "FFFFFFFF" } }
+  heading.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF18181B" } }
+  heading.alignment = { vertical: "middle", indent: 1 }
+  sheet.getRow(row).height = 28
+  const total = data.reduce((sum, item) => sum + Math.max(0, item.value), 0)
+  const maximum = Math.max(0, ...data.map((item) => item.value))
+  data.filter((item) => item.value > 0).slice(0, 8).forEach((item, index) => {
+    const line = row + 2 + index
+    sheet.mergeCells(line, col, line, col + 1)
+    sheet.getCell(line, col).value = item.label
+    sheet.getCell(line, col + 2).value = cellBar(item.value, maximum)
+    sheet.getCell(line, col + 2).font = { name: "Consolas", size: 10, color: { argb: index === 0 ? "FFB91C1C" : "FF52525B" } }
+    sheet.getCell(line, col + 3).value = item.value
+    sheet.getCell(line, col + 3).numFmt = '"$"#,##0;[Red]("$"#,##0);"—"'
+    sheet.getCell(line, col + 4).value = total ? item.value / total : 0
+    sheet.getCell(line, col + 4).numFmt = "0.0%"
+    for (let offset = 0; offset <= 4; offset++) {
+      const cell = sheet.getCell(line, col + offset)
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: index % 2 ? "FFF4F4F5" : "FFFFFFFF" } }
+      cell.border = { bottom: { style: "hair", color: { argb: "FFE4E4E7" } } }
+    }
+    sheet.getRow(line).height = 24
+  })
+  sheet.mergeCells(row + 11, col, row + 11, col + 4)
+  sheet.getCell(row + 11, col).value = basis
+  sheet.getCell(row + 11, col).font = { name: "Arial", size: 9, color: { argb: "FF71717A" } }
 }
 
 function detailColumnWidth(header: string) {
@@ -385,6 +293,11 @@ function addDetailSheet(workbook: ExcelJS.Workbook, source: WorkbookSheet, index
   const displayHeaders = percentHeader ? [...source.headers, percentHeader] : source.headers
   const safeRows = source.rows.map((row) => {
     const values = source.headers.map((_, col) => row[col] ?? "")
+    if (source.name === "菜單銷售明細" && numberAt(row, source.headers.indexOf("本店單價")) <= 0) {
+      const priceColumn = source.headers.indexOf("本店單價"), amountColumn = source.headers.indexOf("原價金額")
+      if (priceColumn >= 0) values[priceColumn] = "未設定"
+      if (amountColumn >= 0) values[amountColumn] = "未設定"
+    }
     if (!percentHeader) return values
     const key = storeIndex < 0 ? "全部" : String(row[storeIndex])
     const denominator = totals.get(key) ?? 0
@@ -417,6 +330,128 @@ function addDetailSheet(workbook: ExcelJS.Workbook, source: WorkbookSheet, index
     row.eachCell((cell) => { cell.font = { name: "Arial", size: 10, color: { argb: "FF27272A" } }; cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: rowIndex % 2 ? "FFFFFFFF" : "FFF4F4F5" } } })
   }
   sheet.pageSetup = { orientation: displayHeaders.length > 8 ? "landscape" : "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 }
+}
+
+function addSourceGuide(workbook: ExcelJS.Workbook, sources: WorkbookSheet[], options: ExportOptions) {
+  const definitions: Array<[string, string, string, string]> = [
+    ["營業收入", "營業紀錄／收入合計", "同門市、期間內所有收入合計加總", "現金＋電子支付＋外送平台＋員工刷餐＋月結客戶＋待結款項；收款時不重複計入"],
+    ["平均日營收", "營業紀錄／日期、收入合計", "營業收入÷有營業紀錄的不同日期數", "包含金額為 0、但有紀錄的日期"],
+    ["未收款額", "營業紀錄／月結客戶、待結款項", "兩欄金額相加", "屬已認列營收，尚未實際收款"],
+    ["進貨成本", "進貨紀錄／金額", "本期進貨金額加總", "依進貨日歸期；不是盤點後的實際耗用成本"],
+    ["食材成本", "進貨紀錄／食材成本、金額", "食材成本＝是的進貨金額加總", "是否列入依匯出當下的分類與供應商設定；不是實際耗用成本"],
+    ["食材成本率", "食材成本、營業收入", "食材成本÷營業收入×100%", "營業收入為 0 或缺少資料時顯示 —"],
+    ["固定成本分攤", "固定成本／月份、合計", "月合計×本報表涵蓋該月日數÷該月總日數", "跨月分開計算後加總；按日曆日，不按營業日"],
+    ["變動成本", "變動成本／日期、金額", "期間內支出金額加總", "依支出日期歸期"],
+    ["人事成本", "人事成本／日期、人事成本", "期間內已計算的人事金額加總", "原始日明細在「人事成本」工作表"],
+    ["已匯出成本合計", "進貨、固定、變動、人事成本", "進貨成本＋固定成本分攤＋變動成本＋人事成本", "未勾選某項時是部分成本，不代表完整利潤"],
+    ["營運餘額", "營業收入、已匯出成本合計", "營業收入－已匯出成本合計", "不等於會計淨利；報廢成本不再重複扣除"],
+    ["報廢成本", "報廢紀錄／報廢金額", "所有報廢類型的金額加總", "分析指標；進貨已計成本時不再於營運餘額扣第二次"],
+    ["排班工時", "排班紀錄／工時", "期間內排班工時加總", "排班不等於實際出勤；不直接作薪資依據"],
+    ["菜單餐數", "菜單銷售明細／餐數", "同門市、日期、菜單品項的餐數加總", "只有已填寫餐數的日期會顯示；沒有紀錄留白"],
+    ["菜單原價金額", "菜單銷售明細／本店單價、原價金額", "餐數×該店設定單價", "單價未設定時留白，不把 0 誤當確定的銷售金額"],
+    ["菜單實際營業額", "每日菜單合計／實際營業額", "取對應日期的營業紀錄收入合計", "此數字屬整日總額，不能歸到單一品項；折扣門市亦然"],
+  ]
+  const sheet = workbook.addWorksheet("數字來源與算法", { views: [{ state: "frozen", ySplit: 4, showGridLines: false }] })
+  sheet.properties.tabColor = { argb: "FF18181B" }
+  sheet.mergeCells("A1:D1")
+  sheet.getCell("A1").value = "先看這裡｜數字從哪裡來"
+  sheet.getCell("A1").font = { name: "Arial", size: 18, bold: true, color: { argb: "FFFFFFFF" } }
+  sheet.getCell("A1").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF18181B" } }
+  sheet.getRow(1).height = 38
+  sheet.mergeCells("A2:D2")
+  sheet.getCell("A2").value = `${options.start} 至 ${options.end}｜${options.storeLabel}｜本報表使用已勾選、且帳號有權限的資料。未匯出 ≠ 0。`
+  sheet.mergeCells("A3:D3")
+  sheet.getCell("A3").value = "閱讀順序：先看門市總覽，再看下面的來源與算法；需要查數字時，打開同名明細工作表。"
+  const table = sheet.addTable({ name: "SourceGuide", ref: "A4", headerRow: true, style: { theme: "TableStyleLight1", showRowStripes: true }, columns: ["指標", "來自哪張表／欄位", "怎麼算", "閱讀提醒"].map((name) => ({ name })), rows: definitions })
+  table.commit()
+  ;[23, 38, 46, 67].forEach((width, index) => { sheet.getColumn(index + 1).width = width })
+  sheet.getRow(4).height = 28
+  sheet.getRow(4).eachCell((cell) => { cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF18181B" } }; cell.font = { name: "Arial", size: 11, bold: true, color: { argb: "FFFFFFFF" } } })
+  definitions.forEach((definition, index) => {
+    const row = sheet.getRow(index + 5)
+    row.height = definition[3].length > 30 ? 37 : 30
+    row.eachCell((cell) => { cell.alignment = { vertical: "middle", wrapText: true }; cell.font = { name: "Arial", size: 10, color: { argb: "FF27272A" } } })
+  })
+  sheet.getCell(`A${definitions.length + 6}`).value = "本次已匯出明細"
+  sheet.getCell(`B${definitions.length + 6}`).value = sources.map((source) => source.name).join("、")
+  sheet.getCell(`B${definitions.length + 6}`).alignment = { wrapText: true }
+  sheet.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 }
+}
+
+function addMealMatrix(workbook: ExcelJS.Workbook, source: WorkbookSheet, options: ExportOptions) {
+  const dateIdx = columnIndex(source, "日期"), storeIdx = columnIndex(source, "門市"), itemIdx = columnIndex(source, "菜單品項")
+  const codeIdx = columnIndex(source, "菜單代碼"), countIdx = columnIndex(source, "餐數"), priceIdx = columnIndex(source, "本店單價"), amountIdx = columnIndex(source, "原價金額")
+  if ([dateIdx, storeIdx, itemIdx, countIdx].some((index) => index < 0)) return
+  const groups = new Map<string, WorkbookCell[][]>()
+  source.rows.forEach((row) => {
+    const store = String(row[storeIdx]), date = String(row[dateIdx])
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return
+    const key = `${store}|${date.slice(0, 7)}`
+    groups.set(key, [...(groups.get(key) ?? []), row])
+  })
+  let sequence = 0
+  groups.forEach((rows, key) => {
+    const [store, month] = key.split("|")
+    const days = new Date(Number(month.slice(0, 4)), Number(month.slice(5)), 0).getDate()
+    const sheet = workbook.addWorksheet(`餐數${++sequence}_${store.slice(0, 16)}_${month.replace("-", "")}`.replace(/[\\/*?:]/g, "_").replaceAll("[", "_").replaceAll("]", "_"), { views: [{ state: "frozen", ySplit: 5, xSplit: 2, showGridLines: false }] })
+    sheet.properties.tabColor = { argb: "FFB91C1C" }
+    sheet.mergeCells(1, 1, 1, days * 2 + 4)
+    sheet.getCell("A1").value = `${store}｜${month} 餐數與原價金額`
+    sheet.getCell("A1").font = { name: "Arial", size: 16, bold: true, color: { argb: "FFFFFFFF" } }
+    sheet.getCell("A1").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF18181B" } }
+    sheet.getRow(1).height = 36
+    sheet.mergeCells(2, 1, 2, days * 2 + 4)
+    sheet.getCell("A2").value = `匯出期間 ${options.start} 至 ${options.end}｜每個日期分「餐數／原價金額」兩欄。金額＝餐數×本店單價；未設定單價時標示未設定。實際營收請看「每日菜單合計」。`
+    sheet.getCell("A2").font = { name: "Arial", size: 10, color: { argb: "FF52525B" } }
+    const headers = ["菜單代碼", "菜單品項", "餐數合計", "原價合計"]
+    headers.forEach((header, index) => { sheet.getCell(4, index + 1).value = header; sheet.mergeCells(4, index + 1, 5, index + 1) })
+    for (let day = 1; day <= days; day++) {
+      const col = 5 + (day - 1) * 2
+      const date = `${month}-${String(day).padStart(2, "0")}`
+      const weekday = "日一二三四五六"[parseIsoDate(date).getDay()]
+      sheet.mergeCells(4, col, 4, col + 1)
+      sheet.getCell(4, col).value = `${day} 日（${weekday}）`
+      sheet.getCell(5, col).value = "餐數"
+      sheet.getCell(5, col + 1).value = "原價金額"
+      sheet.getColumn(col).width = 10
+      sheet.getColumn(col + 1).width = 14
+      for (const rowNumber of [4, 5]) for (const column of [col, col + 1]) {
+        const cell = sheet.getCell(rowNumber, column)
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF18181B" } }
+        cell.font = { name: "Arial", size: 10, bold: true, color: { argb: "FFFFFFFF" } }
+        cell.alignment = { horizontal: "center", vertical: "middle" }
+      }
+    }
+    for (let col = 1; col <= 4; col++) { sheet.getColumn(col).width = [14, 30, 14, 16][col - 1]; for (const row of [4, 5]) { const cell = sheet.getCell(row, col); cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF18181B" } }; cell.font = { name: "Arial", bold: true, color: { argb: "FFFFFFFF" } }; cell.alignment = { vertical: "middle", horizontal: "center" } } }
+    const items = new Map<string, WorkbookCell[][]>()
+    rows.forEach((row) => { const code = String(row[codeIdx] ?? ""); const item = String(row[itemIdx]); const itemKey = `${code}|${item}`; items.set(itemKey, [...(items.get(itemKey) ?? []), row]) })
+    let rowNumber = 6
+    items.forEach((itemRows, itemKey) => {
+      const [code, item] = itemKey.split("|")
+      const count = itemRows.reduce((sum, row) => sum + numberAt(row, countIdx), 0)
+      const priced = itemRows.every((row) => numberAt(row, priceIdx) > 0)
+      sheet.getCell(rowNumber, 1).value = code
+      sheet.getCell(rowNumber, 2).value = item
+      sheet.getCell(rowNumber, 3).value = count
+      sheet.getCell(rowNumber, 4).value = priced ? itemRows.reduce((sum, row) => sum + numberAt(row, amountIdx), 0) : "未設定單價"
+      for (let day = 1; day <= days; day++) {
+        const date = `${month}-${String(day).padStart(2, "0")}`
+        const matching = itemRows.filter((row) => String(row[dateIdx]) === date)
+        if (!matching.length) continue
+        const col = 5 + (day - 1) * 2
+        sheet.getCell(rowNumber, col).value = matching.reduce((sum, row) => sum + numberAt(row, countIdx), 0)
+        sheet.getCell(rowNumber, col + 1).value = matching.every((row) => numberAt(row, priceIdx) > 0) ? matching.reduce((sum, row) => sum + numberAt(row, amountIdx), 0) : "未設定"
+      }
+      for (let col = 1; col <= days * 2 + 4; col++) { const cell = sheet.getCell(rowNumber, col); cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: rowNumber % 2 ? "FFF4F4F5" : "FFFFFFFF" } }; cell.border = { bottom: { style: "hair", color: { argb: "FFE4E4E7" } } }; if (col >= 3 && col % 2 === 0) cell.numFmt = '"$"#,##0' }
+      sheet.getRow(rowNumber).height = 24
+      rowNumber++
+    })
+    sheet.getCell(rowNumber, 2).value = "合計餐數"
+    sheet.getCell(rowNumber, 3).value = rows.reduce((sum, row) => sum + numberAt(row, countIdx), 0)
+    for (let day = 1; day <= days; day++) { const date = `${month}-${String(day).padStart(2, "0")}`; const col = 5 + (day - 1) * 2; sheet.getCell(rowNumber, col).value = rows.filter((row) => String(row[dateIdx]) === date).reduce((sum, row) => sum + numberAt(row, countIdx), 0) }
+    for (let col = 1; col <= days * 2 + 4; col++) { const cell = sheet.getCell(rowNumber, col); cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE4E4E7" } }; cell.font = { name: "Arial", bold: true, color: { argb: "FF18181B" } } }
+    sheet.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 }
+  })
 }
 
 function card(sheet: ExcelJS.Worksheet, startCol: number, startRow: number, label: string, value: string | number, format?: string, share?: number | string, shareLabel = "占營收") {
@@ -502,7 +537,7 @@ function addSummarySheet(workbook: ExcelJS.Workbook, sheets: WorkbookSheet[], op
   const shareOfRevenue = (amount: number) => business && revenue > 0 ? amount / revenue : "—"
   const metrics: Array<[string, string | number, string?, (number | string)?, string?]> = [
     ["營業收入", business ? revenue : "—", money, options.allRevenue ? revenue / options.allRevenue : "—", "占全部門市"],
-    ["平均日營收", business && days ? revenue / days : "—", money, business && days ? 1 / days : "—", "占期間營收"],
+    ["平均日營收", business && days ? revenue / days : "—", money, business && days ? `${days} 個有紀錄日` : "—"],
     ["已匯出成本合計", purchases || fixed || variable || labor ? totalCost : "—", money, shareOfRevenue(totalCost)],
     ["營運餘額（已匯出項目）", business && (purchases || fixed || variable || labor) ? balance : "—", money, shareOfRevenue(balance)],
     ["食材成本率", business && revenue && purchases ? foodCost / revenue : "—", pct],
@@ -534,20 +569,17 @@ function addSummarySheet(workbook: ExcelJS.Workbook, sheets: WorkbookSheet[], op
   const storeRevenue = groupSum(business, "門市", "收入合計")
   const purchaseCategories = groupSum(purchases, "分類", "金額")
   const wasteItems = groupSum(waste, "品項", "報廢金額")
-  const charts = [
-    lineChart("每日營收趨勢", daily),
-    donutChart("收入來源占比", revenueMix),
-    donutChart("成本結構", costMix),
-    horizontalBarChart("各店營收比較", storeRevenue),
-    horizontalBarChart("進貨分類排行", purchaseCategories),
-    horizontalBarChart("報廢品項排行", wasteItems),
-  ]
-  ;[[0, 29], [6, 29], [0, 47], [6, 47], [0, 65], [6, 65]].forEach(([col, row], index) => addChart(workbook, sheet, charts[index], col, row))
-  sheet.getCell("A84").value = `月結與待結計入營業收入，但尚未收款；同一筆銷售只記一次，收款時不可再次計入新營收。${options.storeLabel === "所有可查看門市" || options.storeLabel === "全部門市" ? "明細包含全部可匯出門市。" : `明細僅包含${options.storeLabel}。`}固定成本按期間天數分攤；成本與營運餘額僅計入本次選取的項目。`
-  sheet.mergeCells("A84:L86")
-  sheet.getCell("A84").font = { name: "Arial", size: 10, color: { argb: "FF64748B" } }
-  sheet.getCell("A84").alignment = { wrapText: true, vertical: "middle" }
-  sheet.pageSetup = { printArea: "A1:L86", orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 }
+  addCellChart(sheet, 30, 1, "每日營收｜最近 8 日", daily.slice(-8), "來源：營業紀錄 → 日期、收入合計；長條相對於本表最高日。")
+  addCellChart(sheet, 30, 7, "收入來源", revenueMix, "來源：營業紀錄 → 各付款欄；占比＝該欄÷付款欄合計。")
+  addCellChart(sheet, 44, 1, "成本結構", costMix, "來源：進貨、固定成本分攤、人事成本、變動成本。")
+  addCellChart(sheet, 44, 7, "門市營收", storeRevenue, "來源：營業紀錄 → 門市、收入合計。")
+  addCellChart(sheet, 58, 1, "進貨分類", purchaseCategories, "來源：進貨紀錄 → 分類、金額。")
+  addCellChart(sheet, 58, 7, "報廢品項", wasteItems, "來源：報廢紀錄 → 品項、報廢金額；僅作分析，不重複扣支出。")
+  sheet.mergeCells("A72:L74")
+  sheet.getCell("A72").value = `■ 代表相對長度，右側金額及百分比才是精確數字。月結與待結已計入營收，收款時不再重複計入。${options.storeLabel === "所有可查看門市" || options.storeLabel === "全部門市" ? "明細包含全部可匯出門市。" : `明細僅包含${options.storeLabel}。`}所有指標的來源與算法請看「數字來源與算法」。`
+  sheet.getCell("A72").font = { name: "Arial", size: 10, color: { argb: "FF52525B" } }
+  sheet.getCell("A72").alignment = { wrapText: true, vertical: "middle" }
+  sheet.pageSetup = { printArea: "A1:L74", orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 }
 }
 
 export async function buildManagementWorkbook(sheets: WorkbookSheet[], options: ExportOptions) {
@@ -561,6 +593,9 @@ export async function buildManagementWorkbook(sheets: WorkbookSheet[], options: 
     return storeColumn < 0 ? source : { ...source, rows: source.rows.filter((row) => String(row[storeColumn]) === selectedStore) }
   }) : sheets
   if (exportSheets.length > 0 && exportSheets.every((sheet) => ["菜單銷售明細", "每日菜單合計", "門市菜單合計"].includes(sheet.name))) {
+    addSourceGuide(workbook, exportSheets, options)
+    const menu = byName(exportSheets, "菜單銷售明細")
+    if (menu) addMealMatrix(workbook, menu, options)
     exportSheets.forEach((sheet, index) => addDetailSheet(workbook, sheet, index, options))
     return workbook
   }
@@ -590,6 +625,9 @@ export async function buildManagementWorkbook(sheets: WorkbookSheet[], options: 
       cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: target === name ? "FF18181B" : "FFF4F4F5" } }
     })
   })
+  addSourceGuide(workbook, exportSheets, options)
+  const menu = byName(exportSheets, "菜單銷售明細")
+  if (menu) addMealMatrix(workbook, menu, options)
   addOperationalAnalysis(workbook, exportSheets, options, storeLabels)
   exportSheets.forEach((sheet, index) => addDetailSheet(workbook, sheet, index, options))
   return workbook
