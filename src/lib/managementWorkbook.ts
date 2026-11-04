@@ -236,7 +236,7 @@ function cellBar(value: number, maximum: number) {
 }
 
 function addCellChart(sheet: ExcelJS.Worksheet, row: number, col: number, title: string, data: ChartDatum[], basis: string) {
-  sheet.mergeCells(row, col, row, col + 4)
+  sheet.mergeCells(row, col, row, col + 8)
   const heading = sheet.getCell(row, col)
   heading.value = title
   heading.font = { name: "Arial", size: 11, bold: true, color: { argb: "FFFFFFFF" } }
@@ -247,22 +247,24 @@ function addCellChart(sheet: ExcelJS.Worksheet, row: number, col: number, title:
   const maximum = Math.max(0, ...data.map((item) => item.value))
   data.filter((item) => item.value > 0).slice(0, 8).forEach((item, index) => {
     const line = row + 2 + index
-    sheet.mergeCells(line, col, line, col + 1)
+    sheet.mergeCells(line, col, line, col + 2)
     sheet.getCell(line, col).value = item.label
-    sheet.getCell(line, col + 2).value = cellBar(item.value, maximum)
-    sheet.getCell(line, col + 2).font = { name: "Consolas", size: 10, color: { argb: index === 0 ? "FFB91C1C" : "FF52525B" } }
-    sheet.getCell(line, col + 3).value = item.value
-    sheet.getCell(line, col + 3).numFmt = '"$"#,##0;[Red]("$"#,##0);"—"'
-    sheet.getCell(line, col + 4).value = total ? item.value / total : 0
-    sheet.getCell(line, col + 4).numFmt = "0.0%"
-    for (let offset = 0; offset <= 4; offset++) {
+    sheet.mergeCells(line, col + 3, line, col + 5)
+    sheet.getCell(line, col + 3).value = cellBar(item.value, maximum)
+    sheet.getCell(line, col + 3).font = { name: "Consolas", size: 10, color: { argb: "FF3F3F46" } }
+    sheet.mergeCells(line, col + 6, line, col + 7)
+    sheet.getCell(line, col + 6).value = item.value
+    sheet.getCell(line, col + 6).numFmt = '"$"#,##0;[Red]("$"#,##0);"—"'
+    sheet.getCell(line, col + 8).value = total ? item.value / total : 0
+    sheet.getCell(line, col + 8).numFmt = "0.0%"
+    for (let offset = 0; offset <= 8; offset++) {
       const cell = sheet.getCell(line, col + offset)
       cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: index % 2 ? "FFF4F4F5" : "FFFFFFFF" } }
       cell.border = { bottom: { style: "hair", color: { argb: "FFE4E4E7" } } }
     }
     sheet.getRow(line).height = 24
   })
-  sheet.mergeCells(row + 11, col, row + 11, col + 4)
+  sheet.mergeCells(row + 11, col, row + 11, col + 8)
   sheet.getCell(row + 11, col).value = basis
   sheet.getCell(row + 11, col).font = { name: "Arial", size: 9, color: { argb: "FF71717A" } }
 }
@@ -455,7 +457,7 @@ function addMealMatrix(workbook: ExcelJS.Workbook, source: WorkbookSheet, option
 }
 
 function card(sheet: ExcelJS.Worksheet, startCol: number, startRow: number, label: string, value: string | number, format?: string, share?: number | string, shareLabel = "占營收") {
-  const endCol = startCol + 2
+  const endCol = startCol + 4
   sheet.mergeCells(startRow, startCol, startRow, endCol)
   sheet.mergeCells(startRow + 1, startCol, startRow + 1, endCol)
   sheet.mergeCells(startRow + 2, startCol, startRow + 2, endCol)
@@ -484,10 +486,10 @@ function card(sheet: ExcelJS.Worksheet, startCol: number, startRow: number, labe
 function addSummarySheet(workbook: ExcelJS.Workbook, sheets: WorkbookSheet[], options: ExportOptions, sheetName: string) {
   const sheet = workbook.addWorksheet(sheetName, { views: [{ state: "frozen", ySplit: 3, showGridLines: false }] })
   sheet.properties.tabColor = { argb: sheetName === "全部門市" ? "FF18181B" : "FFB91C1C" }
-  for (let col = 1; col <= 12; col++) sheet.getColumn(col).width = 14
+  for (let col = 1; col <= 20; col++) sheet.getColumn(col).width = 13
   sheet.properties.defaultRowHeight = 20
-  sheet.mergeCells("A1:L1")
-  sheet.mergeCells("A2:L2")
+  sheet.mergeCells("A1:T1")
+  sheet.mergeCells("A2:T2")
   sheet.getRow(1).height = 34
   sheet.getRow(2).height = 26
   sheet.getCell("A1").value = "六星便當  營運管理報告"
@@ -561,7 +563,7 @@ function addSummarySheet(workbook: ExcelJS.Workbook, sheets: WorkbookSheet[], op
     ["非月結／待結收入", business ? revenue - monthlyCustomer - pendingSettlement : "—", money, shareOfRevenue(revenue - monthlyCustomer - pendingSettlement)],
     ["月結及待結占比", business && revenue ? (monthlyCustomer + pendingSettlement) / revenue : "—", pct],
   ]
-  metrics.forEach(([label, value, format, share, shareLabel], index) => card(sheet, index % 4 * 3 + 1, 4 + Math.floor(index / 4) * 4, label, value, format, share, shareLabel))
+  metrics.forEach(([label, value, format, share, shareLabel], index) => card(sheet, index % 4 * 5 + 1, 4 + Math.floor(index / 4) * 4, label, value, format, share, shareLabel))
 
   const daily = dailyRevenueData(business)
   const revenueMix: ChartDatum[] = [{ label: "現金", value: cash }, { label: "電子支付", value: electronic }, { label: "外送平台", value: delivery }, { label: "員工刷餐", value: employeeMealCard }, { label: "月結客戶", value: monthlyCustomer }, { label: "待結款項", value: pendingSettlement }]
@@ -570,16 +572,16 @@ function addSummarySheet(workbook: ExcelJS.Workbook, sheets: WorkbookSheet[], op
   const purchaseCategories = groupSum(purchases, "分類", "金額")
   const wasteItems = groupSum(waste, "品項", "報廢金額")
   addCellChart(sheet, 30, 1, "每日營收｜最近 8 日", daily.slice(-8), "來源：營業紀錄 → 日期、收入合計；長條相對於本表最高日。")
-  addCellChart(sheet, 30, 7, "收入來源", revenueMix, "來源：營業紀錄 → 各付款欄；占比＝該欄÷付款欄合計。")
+  addCellChart(sheet, 30, 11, "收入來源", revenueMix, "來源：營業紀錄 → 各付款欄；占比＝該欄÷付款欄合計。")
   addCellChart(sheet, 44, 1, "成本結構", costMix, "來源：進貨、固定成本分攤、人事成本、變動成本。")
-  addCellChart(sheet, 44, 7, "門市營收", storeRevenue, "來源：營業紀錄 → 門市、收入合計。")
+  addCellChart(sheet, 44, 11, "門市營收", storeRevenue, "來源：營業紀錄 → 門市、收入合計。")
   addCellChart(sheet, 58, 1, "進貨分類", purchaseCategories, "來源：進貨紀錄 → 分類、金額。")
-  addCellChart(sheet, 58, 7, "報廢品項", wasteItems, "來源：報廢紀錄 → 品項、報廢金額；僅作分析，不重複扣支出。")
-  sheet.mergeCells("A72:L74")
-  sheet.getCell("A72").value = `■ 代表相對長度，右側金額及百分比才是精確數字。月結與待結已計入營收，收款時不再重複計入。${options.storeLabel === "所有可查看門市" || options.storeLabel === "全部門市" ? "明細包含全部可匯出門市。" : `明細僅包含${options.storeLabel}。`}所有指標的來源與算法請看「數字來源與算法」。`
+  addCellChart(sheet, 58, 11, "報廢品項", wasteItems, "來源：報廢紀錄 → 品項、報廢金額；僅作分析，不重複扣支出。")
+  sheet.mergeCells("A72:T74")
+  sheet.getCell("A72").value = `■ 僅比較同區塊數字大小，不代表警示；右側金額及百分比才是精確數字。月結與待結已計入營收，收款時不再重複計入。${options.storeLabel === "所有可查看門市" || options.storeLabel === "全部門市" ? "明細包含全部可匯出門市。" : `明細僅包含${options.storeLabel}。`}來源與算法請看「數字來源與算法」。`
   sheet.getCell("A72").font = { name: "Arial", size: 10, color: { argb: "FF52525B" } }
   sheet.getCell("A72").alignment = { wrapText: true, vertical: "middle" }
-  sheet.pageSetup = { printArea: "A1:L74", orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 }
+  sheet.pageSetup = { printArea: "A1:T74", orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 }
 }
 
 export async function buildManagementWorkbook(sheets: WorkbookSheet[], options: ExportOptions) {
@@ -602,34 +604,25 @@ export async function buildManagementWorkbook(sheets: WorkbookSheet[], options: 
   const storeLabels = [...new Set((options.storeNames ?? []).filter((name) => name && (!selectedStore || name === selectedStore)))]
   const reportOptions = { ...options, allRevenue: sumColumn(byName(exportSheets, "營業紀錄"), "收入合計"), allHours: sumColumn(byName(exportSheets, "排班紀錄"), "工時"), allPeople: byName(exportSheets, "人員名單")?.rows.length ?? 0 }
   const selected = options.storeLabel === "所有可查看門市" ? "全部門市" : options.storeLabel
-  const labels = selected === "全部門市" ? [selected, ...storeLabels].filter((label, index, all) => all.indexOf(label) === index) : [selected]
-  const dashboardTabs: Array<{ label: string; name: string }> = []
-  labels.forEach((label, index) => {
-    const scoped = label === "全部門市" ? exportSheets : exportSheets.map((source) => {
-      const storeColumn = source.headers.indexOf("門市") >= 0 ? source.headers.indexOf("門市") : source.headers.indexOf("主要門市")
-      return storeColumn < 0 ? source : { ...source, rows: source.rows.filter((row) => String(row[storeColumn]) === label) }
-    })
-    const name = label === "全部門市" ? "全部門市" : `門市_${label}`.replace(/[\\/*?:]/g, "_").replaceAll("[", "_").replaceAll("]", "_").slice(0, 31)
-    const sheetName = name || `門市_${index + 1}`
-    dashboardTabs.push({ label, name: sheetName })
-    addSummarySheet(workbook, scoped, { ...reportOptions, storeLabel: label }, sheetName)
-  })
-  dashboardTabs.forEach(({ name }) => {
-    const sheet = workbook.getWorksheet(name)!
-    sheet.getRow(3).height = 27
-    dashboardTabs.slice(0, 12).forEach(({ label, name: target }, index) => {
-      const cell = sheet.getCell(3, index + 1)
-      cell.value = { text: label, hyperlink: `#'${target.replaceAll("'", "''")}'!A1`, tooltip: `查看 ${label} 的數字與圖表` }
-      cell.font = { name: "Arial", size: 10, bold: target === name, color: { argb: target === name ? "FFFFFFFF" : "FF52525B" }, underline: false }
-      cell.alignment = { horizontal: "center", vertical: "middle" }
-      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: target === name ? "FF18181B" : "FFF4F4F5" } }
-    })
-  })
+  const summaryName = selected === "全部門市" ? "全部門市" : `門市_${selected}`.replace(/[\\/*?:]/g, "_").replaceAll("[", "_").replaceAll("]", "_").slice(0, 31)
+  addSummarySheet(workbook, exportSheets, { ...reportOptions, storeLabel: selected }, summaryName)
   addSourceGuide(workbook, exportSheets, options)
   const menu = byName(exportSheets, "菜單銷售明細")
   if (menu) addMealMatrix(workbook, menu, options)
   addOperationalAnalysis(workbook, exportSheets, options, storeLabels)
-  exportSheets.forEach((sheet, index) => addDetailSheet(workbook, sheet, index, options))
+  exportSheets.filter((sheet) => !["每日菜單合計", "門市菜單合計"].includes(sheet.name)).forEach((sheet, index) => addDetailSheet(workbook, sheet, index, options))
+  const summary = workbook.getWorksheet(summaryName)!
+  summary.getRow(3).height = 28
+  const links = [summaryName, "門市績效", "每日營運", "數字來源與算法", ...workbook.worksheets.filter((sheet) => sheet.name.startsWith("餐數")).map((sheet) => sheet.name)]
+  links.slice(0, 8).forEach((target, index) => {
+    const column = index * 2 + 1
+    summary.mergeCells(3, column, 3, column + 1)
+    const cell = summary.getCell(3, column)
+    cell.value = { text: target === summaryName ? "總覽" : target, hyperlink: `#'${target.replaceAll("'", "''")}'!A1`, tooltip: `開啟 ${target}` }
+    cell.font = { name: "Arial", size: 10, bold: target === summaryName, color: { argb: target === summaryName ? "FFFFFFFF" : "FF52525B" }, underline: false }
+    cell.alignment = { horizontal: "center", vertical: "middle" }
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: target === summaryName ? "FF18181B" : "FFF4F4F5" } }
+  })
   return workbook
 }
 
