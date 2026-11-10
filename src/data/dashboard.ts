@@ -19,15 +19,21 @@ export async function getDashboardSummary(
   ])
 
   const revenue = businessRecords
-    .filter((record) => record.businessDate.startsWith(month) && (!storeId || record.storeId === storeId))
+    .filter(
+      (record) => record.businessDate.startsWith(month) && (!storeId || record.storeId === storeId),
+    )
     .reduce((sum, record) => sum + record.revenue, 0)
 
   const purchaseTotal = purchases
-    .filter((record) => record.purchaseDate.startsWith(month) && (!storeId || record.storeId === storeId))
+    .filter(
+      (record) => record.purchaseDate.startsWith(month) && (!storeId || record.storeId === storeId),
+    )
     .reduce((sum, record) => sum + record.amount, 0)
 
   const waste = wasteRecords
-    .filter((record) => record.wasteDate.startsWith(month) && (!storeId || record.storeId === storeId))
+    .filter(
+      (record) => record.wasteDate.startsWith(month) && (!storeId || record.storeId === storeId),
+    )
     .reduce((sum, record) => sum + record.totalCost, 0)
 
   const fixed = fixedCosts

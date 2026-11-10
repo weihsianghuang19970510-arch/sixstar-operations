@@ -28,20 +28,71 @@ const BASE_REVENUE = [58000, 52000, 68000, 76000, 82000, 78000, 62000, 85000]
 const MONTHLY_FIXED = [85000, 78000, 110000, 128000, 135000, 132000, 98000, 142000]
 
 const COMPANY_PRODUCTS = [
-  { id: "P001", code: "P001", name: "六星-裹粉預炸骨腿", unit: "支", unitCost: 35.38, boxFactor: 50 },
-  { id: "P002", code: "P002", name: "六星-裹粉預炸香雞排", unit: "片", unitCost: 35.59, boxFactor: 20 },
-  { id: "P003", code: "P003", name: "六星-全熟排骨(古早味)", unit: "片", unitCost: 21.51, boxFactor: 40 },
-  { id: "P004", code: "P004", name: "六星-加州田園雞腿排", unit: "片", unitCost: 34.2, boxFactor: 40 },
-  { id: "P008", code: "P008", name: "六星-泰式椒麻雞(雞腿肉)", unit: "片", unitCost: 34.32, boxFactor: 40 },
+  {
+    id: "P001",
+    code: "P001",
+    name: "六星-裹粉預炸骨腿",
+    unit: "支",
+    unitCost: 35.38,
+    boxFactor: 50,
+  },
+  {
+    id: "P002",
+    code: "P002",
+    name: "六星-裹粉預炸香雞排",
+    unit: "片",
+    unitCost: 35.59,
+    boxFactor: 20,
+  },
+  {
+    id: "P003",
+    code: "P003",
+    name: "六星-全熟排骨(古早味)",
+    unit: "片",
+    unitCost: 21.51,
+    boxFactor: 40,
+  },
+  {
+    id: "P004",
+    code: "P004",
+    name: "六星-加州田園雞腿排",
+    unit: "片",
+    unitCost: 34.2,
+    boxFactor: 40,
+  },
+  {
+    id: "P008",
+    code: "P008",
+    name: "六星-泰式椒麻雞(雞腿肉)",
+    unit: "片",
+    unitCost: 34.32,
+    boxFactor: 40,
+  },
 ]
 
-function pad(n: number) { return String(n).padStart(2, "0") }
-function iso(d: Date) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` }
-function monthKey(d: Date) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}` }
-function atNoon(d: Date) { return `${iso(d)}T12:00:00.000Z` }
-function daysInMonth(y: number, m: number) { return new Date(y, m + 1, 0).getDate() }
-function addDays(date: Date, delta: number) { const d = new Date(date); d.setDate(d.getDate() + delta); return d }
-function clampDay(y: number, m: number, day: number) { return Math.min(day, daysInMonth(y, m)) }
+function pad(n: number) {
+  return String(n).padStart(2, "0")
+}
+function iso(d: Date) {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+function monthKey(d: Date) {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`
+}
+function atNoon(d: Date) {
+  return `${iso(d)}T12:00:00.000Z`
+}
+function daysInMonth(y: number, m: number) {
+  return new Date(y, m + 1, 0).getDate()
+}
+function addDays(date: Date, delta: number) {
+  const d = new Date(date)
+  d.setDate(d.getDate() + delta)
+  return d
+}
+function clampDay(y: number, m: number, day: number) {
+  return Math.min(day, daysInMonth(y, m))
+}
 function stableNoise(day: number, storeIndex: number, salt: number) {
   const x = Math.sin((day + 1) * 12.9898 + (storeIndex + 1) * 78.233 + salt * 37.719) * 43758.5453
   return x - Math.floor(x)
@@ -63,15 +114,21 @@ function buildDateSet(today: Date): Date[] {
   const add = (d: Date) => map.set(iso(d), new Date(d.getFullYear(), d.getMonth(), d.getDate()))
 
   // 本月 1 日到今天
-  for (let day = 1; day <= today.getDate(); day++) add(new Date(today.getFullYear(), today.getMonth(), day))
+  for (let day = 1; day <= today.getDate(); day++)
+    add(new Date(today.getFullYear(), today.getMonth(), day))
 
   // 前 14 天，避免本週跨月時資料中斷
   for (let i = 1; i <= 14; i++) add(addDays(today, -i))
 
   // 上月同期
   const prevMonthAnchor = new Date(today.getFullYear(), today.getMonth() - 1, 1)
-  const prevMax = clampDay(prevMonthAnchor.getFullYear(), prevMonthAnchor.getMonth(), today.getDate())
-  for (let day = 1; day <= prevMax; day++) add(new Date(prevMonthAnchor.getFullYear(), prevMonthAnchor.getMonth(), day))
+  const prevMax = clampDay(
+    prevMonthAnchor.getFullYear(),
+    prevMonthAnchor.getMonth(),
+    today.getDate(),
+  )
+  for (let day = 1; day <= prevMax; day++)
+    add(new Date(prevMonthAnchor.getFullYear(), prevMonthAnchor.getMonth(), day))
 
   // 去年同期
   const lastYear = today.getFullYear() - 1
@@ -118,33 +175,37 @@ export function seedDemoData() {
       { suffix: "F1", name: `${storeId} 正職A`, salary: 39000, position: "staff" as const },
       { suffix: "F2", name: `${storeId} 正職B`, salary: 37000, position: "staff" as const },
     ]
-    fullTime.forEach((x) => employees.push({
-      id: `demo_emp_${storeId}_${x.suffix}`,
-      name: x.name,
-      employeeType: "full_time",
-      position: x.position,
-      status: "active",
-      primaryStoreId: storeId,
-      supportStoreIds: [],
-      monthlySalary: x.salary,
-      createdAt: stamp,
-      updatedAt: stamp,
-    }))
+    fullTime.forEach((x) =>
+      employees.push({
+        id: `demo_emp_${storeId}_${x.suffix}`,
+        name: x.name,
+        employeeType: "full_time",
+        position: x.position,
+        status: "active",
+        primaryStoreId: storeId,
+        supportStoreIds: [],
+        monthlySalary: x.salary,
+        createdAt: stamp,
+        updatedAt: stamp,
+      }),
+    )
     ;[
       { suffix: "P1", name: `${storeId} 工讀A`, rate: 200 },
       { suffix: "P2", name: `${storeId} 工讀B`, rate: 190 },
-    ].forEach((x) => employees.push({
-      id: `demo_emp_${storeId}_${x.suffix}`,
-      name: x.name,
-      employeeType: "part_time",
-      position: "staff",
-      status: "active",
-      primaryStoreId: storeId,
-      supportStoreIds: [],
-      hourlyRate: x.rate,
-      createdAt: stamp,
-      updatedAt: stamp,
-    }))
+    ].forEach((x) =>
+      employees.push({
+        id: `demo_emp_${storeId}_${x.suffix}`,
+        name: x.name,
+        employeeType: "part_time",
+        position: "staff",
+        status: "active",
+        primaryStoreId: storeId,
+        supportStoreIds: [],
+        hourlyRate: x.rate,
+        createdAt: stamp,
+        updatedAt: stamp,
+      }),
+    )
   })
 
   dates.forEach((date) => {
@@ -152,7 +213,10 @@ export function seedDemoData() {
     const day = date.getDate()
     const weekday = date.getDay()
     const yearFactor = date.getFullYear() === today.getFullYear() - 1 ? 0.91 : 1
-    const previousMonthFactor = date.getFullYear() === today.getFullYear() && date.getMonth() === today.getMonth() - 1 ? 0.95 : 1
+    const previousMonthFactor =
+      date.getFullYear() === today.getFullYear() && date.getMonth() === today.getMonth() - 1
+        ? 0.95
+        : 1
 
     STORE_IDS.forEach((storeId, storeIndex) => {
       const base = BASE_REVENUE[storeIndex]
@@ -184,14 +248,20 @@ export function seedDemoData() {
       })
 
       // 今日中科 B 使用正常基準成本，讓低收入能清楚呈現虧損。
-      const costRevenueBase = storeId === "S006" && isCurrentToday ? BASE_REVENUE[storeIndex] : revenue
+      const costRevenueBase =
+        storeId === "S006" && isCurrentToday ? BASE_REVENUE[storeIndex] : revenue
       const foodTarget = costRevenueBase * (0.28 + stableNoise(day, storeIndex, 3) * 0.035)
       const product = COMPANY_PRODUCTS[(day + storeIndex) % COMPANY_PRODUCTS.length]
-      const boxes = Math.max(1, round((foodTarget * 0.52) / (product.unitCost * product.boxFactor), 1))
+      const boxes = Math.max(
+        1,
+        round((foodTarget * 0.52) / (product.unitCost * product.boxFactor), 1),
+      )
       const companyAmount = round(boxes * product.boxFactor * product.unitCost, 2)
       const vegetableAmount = round(foodTarget * 0.27)
       const frozenAmount = round(Math.max(0, foodTarget - companyAmount - vegetableAmount))
-      const packagingAmount = round(costRevenueBase * (0.035 + stableNoise(day, storeIndex, 4) * 0.008))
+      const packagingAmount = round(
+        costRevenueBase * (0.035 + stableNoise(day, storeIndex, 4) * 0.008),
+      )
       const otherAmount = (day + storeIndex) % 3 === 0 ? round(costRevenueBase * 0.008) : 0
 
       purchases.push({
@@ -216,14 +286,61 @@ export function seedDemoData() {
         createdAt: stamp,
         updatedAt: stamp,
       })
-      purchases.push({ id:`demo_purchase_veg_${dateStr}_${storeId}`,purchaseDate:dateStr,storeId,category:"vegetable",supplierName:"鮮採蔬果行",amount:vegetableAmount,note:"",createdAt:stamp,updatedAt:stamp })
-      purchases.push({ id:`demo_purchase_frozen_${dateStr}_${storeId}`,purchaseDate:dateStr,storeId,category:"frozen",supplierName:"冷鏈食品供應",amount:frozenAmount,note:"",createdAt:stamp,updatedAt:stamp })
-      purchases.push({ id:`demo_purchase_pack_${dateStr}_${storeId}`,purchaseDate:dateStr,storeId,category:"packaging",supplierName:"好盒包材",amount:packagingAmount,note:"",createdAt:stamp,updatedAt:stamp })
-      if (otherAmount > 0) purchases.push({ id:`demo_purchase_other_${dateStr}_${storeId}`,purchaseDate:dateStr,storeId,category:"other",supplierName:"門市雜項採購",amount:otherAmount,note:"",createdAt:stamp,updatedAt:stamp })
+      purchases.push({
+        id: `demo_purchase_veg_${dateStr}_${storeId}`,
+        purchaseDate: dateStr,
+        storeId,
+        category: "vegetable",
+        supplierName: "鮮採蔬果行",
+        amount: vegetableAmount,
+        note: "",
+        createdAt: stamp,
+        updatedAt: stamp,
+      })
+      purchases.push({
+        id: `demo_purchase_frozen_${dateStr}_${storeId}`,
+        purchaseDate: dateStr,
+        storeId,
+        category: "frozen",
+        supplierName: "冷鏈食品供應",
+        amount: frozenAmount,
+        note: "",
+        createdAt: stamp,
+        updatedAt: stamp,
+      })
+      purchases.push({
+        id: `demo_purchase_pack_${dateStr}_${storeId}`,
+        purchaseDate: dateStr,
+        storeId,
+        category: "packaging",
+        supplierName: "好盒包材",
+        amount: packagingAmount,
+        note: "",
+        createdAt: stamp,
+        updatedAt: stamp,
+      })
+      if (otherAmount > 0)
+        purchases.push({
+          id: `demo_purchase_other_${dateStr}_${storeId}`,
+          purchaseDate: dateStr,
+          storeId,
+          category: "other",
+          supplierName: "門市雜項採購",
+          amount: otherAmount,
+          note: "",
+          createdAt: stamp,
+          updatedAt: stamp,
+        })
 
       const variableAmount = 250 + ((day + storeIndex) % 5) * 170
       const variableCategories = ["stationery", "hardware", "consumables", "repair", "transport"]
-      const variableDescriptions = ["紙張與簽字筆", "燈管與五金零件", "清潔與耗材", "門市設備小修", "臨時交通費"]
+      const variableDescriptions = [
+        "紙張與簽字筆",
+        "燈管與五金零件",
+        "清潔與耗材",
+        "門市設備小修",
+        "臨時交通費",
+      ]
       if ((day + storeIndex) % 2 === 0 || isCurrentToday) {
         const ci = (day + storeIndex) % variableCategories.length
         variableCosts.push({
@@ -260,8 +377,32 @@ export function seedDemoData() {
       // 工讀排班
       const p1Hours = weekday === 0 ? 5 : 7
       const p2Hours = weekday === 6 ? 5 : 6
-      schedules.push({ id:`demo_schedule_${dateStr}_${storeId}_P1`,scheduleDate:dateStr,storeId,employeeId:`demo_emp_${storeId}_P1`,shiftName:"中班",startTime:"11:00",endTime:`${pad(11+p1Hours)}:00`,isLeave:false,note:"",createdAt:stamp,updatedAt:stamp })
-      schedules.push({ id:`demo_schedule_${dateStr}_${storeId}_P2`,scheduleDate:dateStr,storeId,employeeId:`demo_emp_${storeId}_P2`,shiftName:"晚班",startTime:"14:00",endTime:`${pad(14+p2Hours)}:00`,isLeave:false,note:"",createdAt:stamp,updatedAt:stamp })
+      schedules.push({
+        id: `demo_schedule_${dateStr}_${storeId}_P1`,
+        scheduleDate: dateStr,
+        storeId,
+        employeeId: `demo_emp_${storeId}_P1`,
+        shiftName: "中班",
+        startTime: "11:00",
+        endTime: `${pad(11 + p1Hours)}:00`,
+        isLeave: false,
+        note: "",
+        createdAt: stamp,
+        updatedAt: stamp,
+      })
+      schedules.push({
+        id: `demo_schedule_${dateStr}_${storeId}_P2`,
+        scheduleDate: dateStr,
+        storeId,
+        employeeId: `demo_emp_${storeId}_P2`,
+        shiftName: "晚班",
+        startTime: "14:00",
+        endTime: `${pad(14 + p2Hours)}:00`,
+        isLeave: false,
+        note: "",
+        createdAt: stamp,
+        updatedAt: stamp,
+      })
     })
   })
 

@@ -1,13 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import {
-  Edit3,
-  PackagePlus,
-  Plus,
-  Save,
-  Search,
-  Trash2,
-  X,
-} from "lucide-react";
+import { useEffect, useMemo, useState } from "react"
+import { Edit3, PackagePlus, Plus, Save, Search, Trash2, X } from "lucide-react"
 import {
   EmptyState,
   Field,
@@ -17,9 +9,9 @@ import {
   SecondaryButton,
   Tabs,
   inputClass,
-} from "../components/ui";
-import { useSystemNoticeState } from "../lib/systemNotice";
-import { errorMessage } from "../lib/errors";
+} from "../components/ui"
+import { useSystemNoticeState } from "../lib/systemNotice"
+import { errorMessage } from "../lib/errors"
 import {
   createPurchases,
   deletePurchase,
@@ -27,15 +19,15 @@ import {
   getSuppliers,
   updatePurchase,
   type PurchaseForm,
-} from "../data/purchases";
+} from "../data/purchases"
 import {
   defaultProductPurchaseUnitId,
   getProductPurchaseUnits,
   getProducts,
   getSettings,
   getStores,
-} from "../data/settings";
-import { useModulePermissions } from "../context/PermissionContext";
+} from "../data/settings"
+import { useModulePermissions } from "../context/PermissionContext"
 import {
   PURCHASE_CATEGORY_LABELS,
   formatMoney,
@@ -47,7 +39,7 @@ import {
   type Store,
   type Supplier,
   type SystemSettings,
-} from "../types/domain";
+} from "../types/domain"
 
 const blank = (): PurchaseForm => ({
   purchaseDate: todayLocalISO(),
@@ -59,12 +51,11 @@ const blank = (): PurchaseForm => ({
   quantity: "",
   purchaseUnitId: "box",
   note: "",
-});
-const qty = (n: number) =>
-  Number.isInteger(n) ? String(n) : Number(n.toFixed(3)).toString();
+})
+const qty = (n: number) => (Number.isInteger(n) ? String(n) : Number(n.toFixed(3)).toString())
 
 export default function PurchasesPage() {
-  const permissions = useModulePermissions("purchases");
+  const permissions = useModulePermissions("purchases")
   const [tab, setTab] = useState(permissions.create ? "add" : "records"),
     [form, setForm] = useState<PurchaseForm>(blank()),
     [records, setRecords] = useState<PurchaseRecord[]>([]),
@@ -79,7 +70,7 @@ export default function PurchasesPage() {
     [storeFilter, setStoreFilter] = useState(""),
     [categoryFilter, setCategoryFilter] = useState(""),
     [saving, setSaving] = useState(false),
-    [additionalForms, setAdditionalForms] = useState<PurchaseForm[]>([]);
+    [additionalForms, setAdditionalForms] = useState<PurchaseForm[]>([])
 
   const load = async () => {
     const [r, s, p, set, sups] = await Promise.all([
@@ -88,72 +79,61 @@ export default function PurchasesPage() {
       getProducts(),
       getSettings(),
       getSuppliers(),
-    ]);
-    setRecords(r);
-    setStores(s);
-    setProducts(p);
-    setSettings(set);
-    setSuppliers(sups);
-  };
+    ])
+    setRecords(r)
+    setStores(s)
+    setProducts(p)
+    setSettings(set)
+    setSuppliers(sups)
+  }
   useEffect(() => {
-    void load();
-  }, []);
-  const storeName = (id: string) => stores.find((s) => s.id === id)?.name ?? id;
-  const selectedProduct = products.find((p) => p.id === form.productId);
+    void load()
+  }, [])
+  const storeName = (id: string) => stores.find((s) => s.id === id)?.name ?? id
+  const selectedProduct = products.find((p) => p.id === form.productId)
   const categories: PurchaseCategory[] = settings?.purchaseCategoryDefinitions
     .filter((category) => category.active)
-    .map((category) => category.id) ?? [
-    "packaging",
-    "company",
-    "vegetable",
-    "frozen",
-    "other",
-  ];
+    .map((category) => category.id) ?? ["packaging", "company", "vegetable", "frozen", "other"]
   const categoryLabel = (id: string) =>
-    settings?.purchaseCategoryDefinitions.find((category) => category.id === id)
-      ?.name ??
+    settings?.purchaseCategoryDefinitions.find((category) => category.id === id)?.name ??
     PURCHASE_CATEGORY_LABELS[id] ??
-    id;
+    id
   const availableUnits =
-    selectedProduct && settings
-      ? getProductPurchaseUnits(selectedProduct, settings)
-      : [];
-  const selectedUnit = availableUnits.find(
-    (u) => u.unitId === form.purchaseUnitId,
-  );
-  const entered = Number(form.quantity) || 0;
-  const converted = entered * (selectedUnit?.factorToCostUnit ?? 0);
+    selectedProduct && settings ? getProductPurchaseUnits(selectedProduct, settings) : []
+  const selectedUnit = availableUnits.find((u) => u.unitId === form.purchaseUnitId)
+  const entered = Number(form.quantity) || 0
+  const converted = entered * (selectedUnit?.factorToCostUnit ?? 0)
   const companyAmount =
-    selectedProduct && selectedUnit
-      ? converted * selectedProduct.referenceCost
-      : 0;
+    selectedProduct && selectedUnit ? converted * selectedProduct.referenceCost : 0
   const formError = (row: PurchaseForm) => {
-    if (!row.purchaseDate) return "請選擇日期";
-    if (!row.storeId) return "請選擇門市";
-    if (!row.category) return "請先選擇分類";
-    if (!suppliers.some((supplier) => supplier.active && supplier.category === row.category && supplier.name === row.supplierName))
-      return "請選擇此分類已啟用的供應商";
-    if (row.category !== "company")
-      return Number(row.amount) > 0 ? "" : "請填寫大於 0 的進貨金額";
-    if (!row.productId) return "請選擇公司品項";
-    if (!(Number(row.quantity) > 0)) return "請填寫大於 0 的數量";
-    if (!row.purchaseUnitId) return "請選擇單位";
-    const product = products.find((item) => item.id === row.productId);
-    const units =
-      product && settings ? getProductPurchaseUnits(product, settings) : [];
-    const unit = units.find((item) => item.unitId === row.purchaseUnitId);
+    if (!row.purchaseDate) return "請選擇日期"
+    if (!row.storeId) return "請選擇門市"
+    if (!row.category) return "請先選擇分類"
+    if (
+      !suppliers.some(
+        (supplier) =>
+          supplier.active &&
+          supplier.category === row.category &&
+          supplier.name === row.supplierName,
+      )
+    )
+      return "請選擇此分類已啟用的供應商"
+    if (row.category !== "company") return Number(row.amount) > 0 ? "" : "請填寫大於 0 的進貨金額"
+    if (!row.productId) return "請選擇公司品項"
+    if (!(Number(row.quantity) > 0)) return "請填寫大於 0 的數量"
+    if (!row.purchaseUnitId) return "請選擇單位"
+    const product = products.find((item) => item.id === row.productId)
+    const units = product && settings ? getProductPurchaseUnits(product, settings) : []
+    const unit = units.find((item) => item.unitId === row.purchaseUnitId)
     const calculated =
-      (Number(row.quantity) || 0) *
-      (unit?.factorToCostUnit ?? 0) *
-      (product?.referenceCost ?? 0);
-    if (!unit) return "此品項沒有可用的單位換算，請到設定檢查單位";
-    if (!(product?.referenceCost && calculated > 0))
-      return "此品項尚未設定有效的參考成本";
-    return "";
-  };
+      (Number(row.quantity) || 0) * (unit?.factorToCostUnit ?? 0) * (product?.referenceCost ?? 0)
+    if (!unit) return "此品項沒有可用的單位換算，請到設定檢查單位"
+    if (!(product?.referenceCost && calculated > 0)) return "此品項尚未設定有效的參考成本"
+    return ""
+  }
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = search.trim().toLowerCase()
     return records.filter(
       (r) =>
         (!month || r.purchaseDate.startsWith(month)) &&
@@ -164,11 +144,11 @@ export default function PurchasesPage() {
           (r.productName ?? "").toLowerCase().includes(q) ||
           storeName(r.storeId).toLowerCase().includes(q) ||
           r.note.toLowerCase().includes(q)),
-    );
-  }, [records, month, storeFilter, categoryFilter, search, stores]);
+    )
+  }, [records, month, storeFilter, categoryFilter, search, stores])
 
   const supplierOptions = (category: PurchaseCategory) =>
-    suppliers.filter((supplier) => supplier.active && supplier.category === category);
+    suppliers.filter((supplier) => supplier.active && supplier.category === category)
   const changeCategory = (category: PurchaseCategory) =>
     setForm({
       ...form,
@@ -178,62 +158,57 @@ export default function PurchasesPage() {
       quantity: category === "company" ? form.quantity : "",
       purchaseUnitId: category === "company" ? form.purchaseUnitId : "",
       amount: category === "company" ? "" : form.amount,
-    });
+    })
   const chooseProduct = (id: string) => {
-    const p = products.find((x) => x.id === id);
-    const unit =
-      p && settings ? defaultProductPurchaseUnitId(p, settings) : "box";
+    const p = products.find((x) => x.id === id)
+    const unit = p && settings ? defaultProductPurchaseUnitId(p, settings) : "box"
     setForm({
       ...form,
       productId: id,
       purchaseUnitId: unit,
       quantity: "",
       amount: "",
-    });
-    setMessage("");
-  };
+    })
+    setMessage("")
+  }
 
   const save = async () => {
-    if (saving) return;
+    if (saving) return
     try {
-      if (editingId && !permissions.update)
-        throw new Error("你沒有修改進貨紀錄的權限");
-      if (!editingId && !permissions.create)
-        throw new Error("你沒有新增進貨紀錄的權限");
-      const rows = [form, ...additionalForms];
-      const invalidIndex = rows.findIndex((row) => formError(row));
+      if (editingId && !permissions.update) throw new Error("你沒有修改進貨紀錄的權限")
+      if (!editingId && !permissions.create) throw new Error("你沒有新增進貨紀錄的權限")
+      const rows = [form, ...additionalForms]
+      const invalidIndex = rows.findIndex((row) => formError(row))
       if (invalidIndex >= 0)
-        throw new Error(
-          `第 ${invalidIndex + 1} 筆：${formError(rows[invalidIndex])}`,
-        );
-      setSaving(true);
-      if (editingId) await updatePurchase(editingId, form);
-      else await createPurchases(rows);
-      await load();
-      const count = editingId ? 1 : additionalForms.length + 1;
-      setForm(blank());
-      setAdditionalForms([]);
-      setEditingId(null);
-      setMessage(`已儲存 ${count} 筆`);
-      setTab("records");
+        throw new Error(`第 ${invalidIndex + 1} 筆：${formError(rows[invalidIndex])}`)
+      setSaving(true)
+      if (editingId) await updatePurchase(editingId, form)
+      else await createPurchases(rows)
+      await load()
+      const count = editingId ? 1 : additionalForms.length + 1
+      setForm(blank())
+      setAdditionalForms([])
+      setEditingId(null)
+      setMessage(`已儲存 ${count} 筆`)
+      setTab("records")
     } catch (e) {
-      setMessage(errorMessage(e, "儲存失敗"));
+      setMessage(errorMessage(e, "儲存失敗"))
     } finally {
-      setSaving(false);
+      setSaving(false)
     }
-  };
+  }
   const edit = (r: PurchaseRecord) => {
-    if (!permissions.update) return;
-    const product = products.find((p) => p.id === r.productId);
-    let unitId = r.purchaseUnitId ?? "";
+    if (!permissions.update) return
+    const product = products.find((p) => p.id === r.productId)
+    let unitId = r.purchaseUnitId ?? ""
     if (!unitId && settings && product) {
-      const available = getProductPurchaseUnits(product, settings);
+      const available = getProductPurchaseUnits(product, settings)
       unitId =
         available.find((u) => u.label === r.unit)?.unitId ??
-        defaultProductPurchaseUnitId(product, settings);
+        defaultProductPurchaseUnitId(product, settings)
     }
-    setEditingId(r.id);
-    setAdditionalForms([]);
+    setEditingId(r.id)
+    setAdditionalForms([])
     setForm({
       purchaseDate: r.purchaseDate,
       storeId: r.storeId,
@@ -244,21 +219,21 @@ export default function PurchasesPage() {
       quantity: r.quantity == null ? "" : String(r.quantity),
       purchaseUnitId: unitId,
       note: r.note,
-    });
-    setMessage("");
-    setTab("add");
-  };
+    })
+    setMessage("")
+    setTab("add")
+  }
   const remove = async (r: PurchaseRecord) => {
-    if (!permissions.delete) return;
-    if (!window.confirm("確定刪除這筆進貨紀錄？")) return;
+    if (!permissions.delete) return
+    if (!window.confirm("確定刪除這筆進貨紀錄？")) return
     try {
-      await deletePurchase(r.id);
-      await load();
-      setMessage("進貨紀錄已刪除");
+      await deletePurchase(r.id)
+      await load()
+      setMessage("進貨紀錄已刪除")
     } catch (e) {
-      setMessage(errorMessage(e, "刪除失敗"));
+      setMessage(errorMessage(e, "刪除失敗"))
     }
-  };
+  }
 
   return (
     <div>
@@ -275,10 +250,7 @@ export default function PurchasesPage() {
       />
 
       {tab === "add" ? (
-        <Panel
-          className="mt-5"
-          title={editingId ? "修改進貨紀錄" : "新增進貨紀錄"}
-        >
+        <Panel className="mt-5" title={editingId ? "修改進貨紀錄" : "新增進貨紀錄"}>
           <div className="space-y-4 p-4 sm:p-6">
             <div className="rounded-lg border border-zinc-800 bg-transparent p-4 sm:p-5">
               <div className="mb-4 flex items-center justify-between">
@@ -292,18 +264,14 @@ export default function PurchasesPage() {
                     className={inputClass}
                     type="date"
                     value={form.purchaseDate}
-                    onChange={(e) =>
-                      setForm({ ...form, purchaseDate: e.target.value })
-                    }
+                    onChange={(e) => setForm({ ...form, purchaseDate: e.target.value })}
                   />
                 </Field>
                 <Field label="門市">
                   <select
                     className={inputClass}
                     value={form.storeId}
-                    onChange={(e) =>
-                      setForm({ ...form, storeId: e.target.value })
-                    }
+                    onChange={(e) => setForm({ ...form, storeId: e.target.value })}
                   >
                     <option value="">請選擇門市</option>
                     {stores.map((s) => (
@@ -317,9 +285,7 @@ export default function PurchasesPage() {
                   <select
                     className={inputClass}
                     value={form.category}
-                    onChange={(e) =>
-                      changeCategory(e.target.value as PurchaseCategory)
-                    }
+                    onChange={(e) => changeCategory(e.target.value as PurchaseCategory)}
                   >
                     <option value="">請選擇分類</option>
                     {categories.map((c) => (
@@ -334,16 +300,20 @@ export default function PurchasesPage() {
                     className={inputClass}
                     value={form.supplierName}
                     disabled={!form.category}
-                    onChange={(e) =>
-                      setForm({ ...form, supplierName: e.target.value })
-                    }
+                    onChange={(e) => setForm({ ...form, supplierName: e.target.value })}
                   >
                     <option value="">{form.category ? "請選擇供應商" : "請先選擇分類"}</option>
                     {supplierOptions(form.category).map((s) => (
-                      <option key={s.id} value={s.name}>{s.name}</option>
+                      <option key={s.id} value={s.name}>
+                        {s.name}
+                      </option>
                     ))}
                   </select>
-                  {form.category && !supplierOptions(form.category).length && <span className="text-xs text-amber-300">此分類尚無供應商，請至系統設定新增。</span>}
+                  {form.category && !supplierOptions(form.category).length && (
+                    <span className="text-xs text-amber-300">
+                      此分類尚無供應商，請至系統設定新增。
+                    </span>
+                  )}
                 </Field>
 
                 {form.category === "company" ? (
@@ -369,9 +339,7 @@ export default function PurchasesPage() {
                         min="0"
                         step="0.001"
                         value={form.quantity}
-                        onChange={(e) =>
-                          setForm({ ...form, quantity: e.target.value })
-                        }
+                        onChange={(e) => setForm({ ...form, quantity: e.target.value })}
                         placeholder="0"
                       />
                     </Field>
@@ -382,18 +350,14 @@ export default function PurchasesPage() {
                             <button
                               key={u.unitId}
                               type="button"
-                              onClick={() =>
-                                setForm({ ...form, purchaseUnitId: u.unitId })
-                              }
+                              onClick={() => setForm({ ...form, purchaseUnitId: u.unitId })}
                               className={`h-10 rounded-md border px-4 text-sm transition ${form.purchaseUnitId === u.unitId ? "filter-active border-white bg-white text-black" : "border-zinc-700 bg-black text-zinc-300 hover:border-zinc-500 hover:text-white"}`}
                             >
                               {u.label}
                             </button>
                           ))
                         ) : (
-                          <span className="text-sm text-zinc-500">
-                            請先選擇品項
-                          </span>
+                          <span className="text-sm text-zinc-500">請先選擇品項</span>
                         )}
                       </div>
                     </Field>
@@ -407,9 +371,7 @@ export default function PurchasesPage() {
                         </div>
                       </div>
                       <div className="rounded-md border border-zinc-800 bg-black p-4">
-                        <div className="text-[11px] text-zinc-500">
-                          本筆進貨金額
-                        </div>
+                        <div className="text-[11px] text-zinc-500">本筆進貨金額</div>
                         <div className="mt-1 text-lg font-semibold text-white">
                           {formatMoney(companyAmount, 2)}
                         </div>
@@ -423,9 +385,7 @@ export default function PurchasesPage() {
                       type="number"
                       min="0"
                       value={form.amount}
-                      onChange={(e) =>
-                        setForm({ ...form, amount: e.target.value })
-                      }
+                      onChange={(e) => setForm({ ...form, amount: e.target.value })}
                       placeholder="0"
                     />
                   </Field>
@@ -441,40 +401,26 @@ export default function PurchasesPage() {
               </div>
             </div>
             {additionalForms.map((row, index) => {
-              const product = products.find(
-                (item) => item.id === row.productId,
-              );
-              const units =
-                product && settings
-                  ? getProductPurchaseUnits(product, settings)
-                  : [];
-              const unit = units.find(
-                (item) => item.unitId === row.purchaseUnitId,
-              );
-              const convertedQuantity =
-                (Number(row.quantity) || 0) * (unit?.factorToCostUnit ?? 0);
-              const amount = convertedQuantity * (product?.referenceCost ?? 0);
+              const product = products.find((item) => item.id === row.productId)
+              const units = product && settings ? getProductPurchaseUnits(product, settings) : []
+              const unit = units.find((item) => item.unitId === row.purchaseUnitId)
+              const convertedQuantity = (Number(row.quantity) || 0) * (unit?.factorToCostUnit ?? 0)
+              const amount = convertedQuantity * (product?.referenceCost ?? 0)
               const update = (patch: Partial<PurchaseForm>) =>
                 setAdditionalForms((rows) =>
-                  rows.map((item, i) =>
-                    i === index ? { ...item, ...patch } : item,
-                  ),
-                );
+                  rows.map((item, i) => (i === index ? { ...item, ...patch } : item)),
+                )
               return (
                 <div
                   key={index}
                   className="rounded-lg border border-zinc-800 bg-transparent p-4 sm:p-5"
                 >
                   <div className="mb-4 flex items-center justify-between">
-                    <span className="text-sm font-medium text-white">
-                      第 {index + 2} 筆
-                    </span>
+                    <span className="text-sm font-medium text-white">第 {index + 2} 筆</span>
                     <button
                       type="button"
                       onClick={() =>
-                        setAdditionalForms((rows) =>
-                          rows.filter((_, i) => i !== index),
-                        )
+                        setAdditionalForms((rows) => rows.filter((_, i) => i !== index))
                       }
                       className="rounded-md border border-red-500/40 px-3 py-2 text-red-400"
                     >
@@ -487,9 +433,7 @@ export default function PurchasesPage() {
                         className={inputClass}
                         type="date"
                         value={row.purchaseDate}
-                        onChange={(e) =>
-                          update({ purchaseDate: e.target.value })
-                        }
+                        onChange={(e) => update({ purchaseDate: e.target.value })}
                       />
                     </Field>
                     <Field label="門市">
@@ -534,12 +478,14 @@ export default function PurchasesPage() {
                         className={inputClass}
                         value={row.supplierName}
                         disabled={!row.category}
-                        onChange={(e) =>
-                          update({ supplierName: e.target.value })
-                        }
+                        onChange={(e) => update({ supplierName: e.target.value })}
                       >
                         <option value="">{row.category ? "請選擇供應商" : "請先選擇分類"}</option>
-                        {supplierOptions(row.category).map((supplier) => <option key={supplier.id} value={supplier.name}>{supplier.name}</option>)}
+                        {supplierOptions(row.category).map((supplier) => (
+                          <option key={supplier.id} value={supplier.name}>
+                            {supplier.name}
+                          </option>
+                        ))}
                       </select>
                     </Field>
                     {row.category === "company" ? (
@@ -551,25 +497,21 @@ export default function PurchasesPage() {
                             onChange={(e) => {
                               const nextProduct = products.find(
                                 (item) => item.id === e.target.value,
-                              );
+                              )
                               update({
                                 productId: e.target.value,
                                 purchaseUnitId:
                                   nextProduct && settings
-                                    ? defaultProductPurchaseUnitId(
-                                        nextProduct,
-                                        settings,
-                                      )
+                                    ? defaultProductPurchaseUnitId(nextProduct, settings)
                                     : "",
                                 quantity: "",
-                              });
+                              })
                             }}
                           >
                             <option value="">請選擇品項</option>
                             {products.map((item) => (
                               <option key={item.id} value={item.id}>
-                                {item.code}｜{item.name}｜
-                                {item.packagingSpec || "未填規格"}
+                                {item.code}｜{item.name}｜{item.packagingSpec || "未填規格"}
                               </option>
                             ))}
                           </select>
@@ -581,9 +523,7 @@ export default function PurchasesPage() {
                             min="0"
                             step="0.001"
                             value={row.quantity}
-                            onChange={(e) =>
-                              update({ quantity: e.target.value })
-                            }
+                            onChange={(e) => update({ quantity: e.target.value })}
                             placeholder="0"
                           />
                         </Field>
@@ -594,26 +534,20 @@ export default function PurchasesPage() {
                                 <button
                                   key={item.unitId}
                                   type="button"
-                                  onClick={() =>
-                                    update({ purchaseUnitId: item.unitId })
-                                  }
+                                  onClick={() => update({ purchaseUnitId: item.unitId })}
                                   className={`h-10 rounded-md border px-4 text-sm ${row.purchaseUnitId === item.unitId ? "filter-active border-white text-white" : "border-zinc-700 text-zinc-300"}`}
                                 >
                                   {item.label}
                                 </button>
                               ))
                             ) : (
-                              <span className="text-sm text-zinc-500">
-                                請先選擇品項
-                              </span>
+                              <span className="text-sm text-zinc-500">請先選擇品項</span>
                             )}
                           </div>
                         </Field>
                         <div className="md:col-span-2 grid gap-3 sm:grid-cols-2">
                           <div className="rounded-md border border-zinc-800 p-4">
-                            <div className="text-[11px] text-zinc-500">
-                              換算後
-                            </div>
+                            <div className="text-[11px] text-zinc-500">換算後</div>
                             <div className="mt-1 text-lg text-white">
                               {product && unit && Number(row.quantity) > 0
                                 ? `${qty(convertedQuantity)} ${product.unit}`
@@ -621,9 +555,7 @@ export default function PurchasesPage() {
                             </div>
                           </div>
                           <div className="rounded-md border border-zinc-800 p-4">
-                            <div className="text-[11px] text-zinc-500">
-                              本筆進貨金額
-                            </div>
+                            <div className="text-[11px] text-zinc-500">本筆進貨金額</div>
                             <div className="mt-1 text-lg font-semibold text-white">
                               {formatMoney(amount, 2)}
                             </div>
@@ -652,7 +584,7 @@ export default function PurchasesPage() {
                     </Field>
                   </div>
                 </div>
-              );
+              )
             })}
             {!editingId && (
               <div className="flex justify-center">
@@ -682,9 +614,9 @@ export default function PurchasesPage() {
               {editingId && (
                 <SecondaryButton
                   onClick={() => {
-                    setEditingId(null);
-                    setForm(blank());
-                    setMessage("");
+                    setEditingId(null)
+                    setForm(blank())
+                    setMessage("")
                   }}
                 >
                   <X size={16} />
@@ -764,10 +696,7 @@ export default function PurchasesPage() {
                 </thead>
                 <tbody>
                   {filtered.map((r) => (
-                    <tr
-                      key={r.id}
-                      className="border-t border-zinc-800 hover:bg-white/[0.02]"
-                    >
+                    <tr key={r.id} className="border-t border-zinc-800 hover:bg-white/[0.02]">
                       <td className="whitespace-nowrap px-4 py-4 text-zinc-300">
                         {r.purchaseDate}
                       </td>
@@ -786,18 +715,14 @@ export default function PurchasesPage() {
                             <div>
                               {r.productCode}｜{r.productName}
                             </div>
-                            <div className="mt-1 text-xs text-zinc-600">
-                              {r.supplierName}
-                            </div>
+                            <div className="mt-1 text-xs text-zinc-600">{r.supplierName}</div>
                           </>
                         ) : (
                           r.supplierName
                         )}
                       </td>
                       <td className="px-5 py-4 text-right text-zinc-300">
-                        {r.quantity == null
-                          ? "—"
-                          : `${qty(r.quantity)} ${r.unit ?? ""}`}
+                        {r.quantity == null ? "—" : `${qty(r.quantity)} ${r.unit ?? ""}`}
                       </td>
                       <td className="px-5 py-4 text-right text-zinc-300">
                         {r.convertedQuantity == null
@@ -807,9 +732,7 @@ export default function PurchasesPage() {
                       <td className="px-5 py-4 text-right font-medium text-white">
                         {formatMoney(r.amount, 2)}
                       </td>
-                      <td className="px-5 py-4 text-zinc-500">
-                        {r.note || "—"}
-                      </td>
+                      <td className="px-5 py-4 text-zinc-500">{r.note || "—"}</td>
                       <td className="px-5 py-4 text-right">
                         {permissions.update && (
                           <button
@@ -837,5 +760,5 @@ export default function PurchasesPage() {
         </Panel>
       )}
     </div>
-  );
+  )
 }

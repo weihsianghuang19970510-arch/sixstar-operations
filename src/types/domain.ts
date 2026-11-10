@@ -67,8 +67,14 @@ export const PURCHASE_CATEGORY_LABELS: Record<string, string> = {
   frozen: "冷凍",
   other: "其他",
 }
-export interface PurchaseCategoryDefinition { id: string; name: string; active: boolean }
-export const DEFAULT_PURCHASE_CATEGORY_DEFINITIONS: PurchaseCategoryDefinition[] = Object.entries(PURCHASE_CATEGORY_LABELS).map(([id,name])=>({id,name,active:true}))
+export interface PurchaseCategoryDefinition {
+  id: string
+  name: string
+  active: boolean
+}
+export const DEFAULT_PURCHASE_CATEGORY_DEFINITIONS: PurchaseCategoryDefinition[] = Object.entries(
+  PURCHASE_CATEGORY_LABELS,
+).map(([id, name]) => ({ id, name, active: true }))
 
 export type UnitDimension = "package" | "count" | "weight" | "volume" | "length" | "custom"
 export const UNIT_DIMENSION_LABELS: Record<UnitDimension, string> = {
@@ -306,11 +312,21 @@ export interface VariableCostRecord {
 }
 
 export type EmployeeType = "full_time" | "part_time"
-export const EMPLOYEE_TYPE_LABELS: Record<EmployeeType, string> = { full_time: "正職", part_time: "工讀" }
+export const EMPLOYEE_TYPE_LABELS: Record<EmployeeType, string> = {
+  full_time: "正職",
+  part_time: "工讀",
+}
 export type EmployeePosition = "staff" | "manager" | "admin"
-export const EMPLOYEE_POSITION_LABELS: Record<EmployeePosition, string> = { staff: "店員", manager: "店長", admin: "管理員" }
+export const EMPLOYEE_POSITION_LABELS: Record<EmployeePosition, string> = {
+  staff: "店員",
+  manager: "店長",
+  admin: "管理員",
+}
 export type EmployeeStatus = "active" | "inactive"
-export const EMPLOYEE_STATUS_LABELS: Record<EmployeeStatus, string> = { active: "在職", inactive: "離職" }
+export const EMPLOYEE_STATUS_LABELS: Record<EmployeeStatus, string> = {
+  active: "在職",
+  inactive: "離職",
+}
 
 export interface Employee {
   id: ID
@@ -374,7 +390,6 @@ export interface LaborSettings {
   roleMultipliers: Record<EmployeePosition, number | null>
 }
 
-
 export type PermissionAction = "view" | "create" | "update" | "delete" | "export"
 export type PermissionModule =
   | "dashboard"
@@ -391,7 +406,10 @@ export type PermissionModule =
   | "accounts"
 
 export type PermissionSet = Record<PermissionAction, boolean>
-export type RolePermissionMatrix = Record<Exclude<UserRole, "super_admin">, Record<PermissionModule, PermissionSet>>
+export type RolePermissionMatrix = Record<
+  Exclude<UserRole, "super_admin">,
+  Record<PermissionModule, PermissionSet>
+>
 export type DataScope = "own" | "store" | "authorized" | "all"
 
 export interface MotionSettings {
@@ -553,18 +571,57 @@ export const DEFAULT_SETTINGS: SystemSettings = {
     wasteRateWarning: 3,
     profitRateWarning: 8,
   },
-  dashboardKpis: ["revenue", "totalExpenses", "profit", "foodCost", "laborCost", "fixedCost", "variableCost", "wasteAmount"],
+  dashboardKpis: [
+    "revenue",
+    "totalExpenses",
+    "profit",
+    "foodCost",
+    "laborCost",
+    "fixedCost",
+    "variableCost",
+    "wasteAmount",
+  ],
   motion: {
-    enabled: true, preset: "premium", pageMs: 220, microMs: 150, dropdownMs: 180, modalMs: 260,
-    formMs: 260, queryMs: 300, listAddMs: 320, listDeleteMs: 240, successMs: 520, errorMs: 320,
-    kpiMs: 420, chartMs: 560, cardStaggerMs: 60, shimmerMs: 1800, toastMs: 2200, loginIntroMs: 650,
-    greenFlowMs: 3200, greenGlow: 0.9, greenTail: 0.055, greenSpacing: 0.5, replayCooldownMs: 320, viewportThreshold: 0.35,
-    pageFade: true, countUp: true, chartMotion: true, pressScale: true, panelHover: true, inputFocusLift: true,
-    successPulse: true, errorShake: true, replayOnView: true, replayOnPageReturn: true, replayOnDataChange: true,
+    enabled: true,
+    preset: "premium",
+    pageMs: 220,
+    microMs: 150,
+    dropdownMs: 180,
+    modalMs: 260,
+    formMs: 260,
+    queryMs: 300,
+    listAddMs: 320,
+    listDeleteMs: 240,
+    successMs: 520,
+    errorMs: 320,
+    kpiMs: 420,
+    chartMs: 560,
+    cardStaggerMs: 60,
+    shimmerMs: 1800,
+    toastMs: 2200,
+    loginIntroMs: 650,
+    greenFlowMs: 3200,
+    greenGlow: 0.9,
+    greenTail: 0.055,
+    greenSpacing: 0.5,
+    replayCooldownMs: 320,
+    viewportThreshold: 0.35,
+    pageFade: true,
+    countUp: true,
+    chartMotion: true,
+    pressScale: true,
+    panelHover: true,
+    inputFocusLift: true,
+    successPulse: true,
+    errorShake: true,
+    replayOnView: true,
+    replayOnPageReturn: true,
+    replayOnDataChange: true,
   },
   typography: {
     preset: "premium",
-    fontStack: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif',
+    fontStack:
+      'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif',
     globalScale: 1,
     pageTitlePx: 30,
     sectionTitlePx: 16,
@@ -587,22 +644,64 @@ export const DEFAULT_SETTINGS: SystemSettings = {
     numberLetterSpacingEm: -0.015,
   },
   dashboardUi: {
-    defaultPeriod: "month", showRevenueTrend: true, showKpis: true, showStoreRevenue: true, showCostStructure: true, showStoreOperating: true,
+    defaultPeriod: "month",
+    showRevenueTrend: true,
+    showKpis: true,
+    showStoreRevenue: true,
+    showCostStructure: true,
+    showStoreOperating: true,
     sectionOrder: ["trend", "kpis", "storeRevenue", "costStructure", "storeOperating"],
   },
-  loginUi: { title: "登入營運管理", subtitle: "使用公司 Email 與密碼登入。", operationsLabel: "OPERATIONS" },
+  loginUi: {
+    title: "登入營運管理",
+    subtitle: "使用公司 Email 與密碼登入。",
+    operationsLabel: "OPERATIONS",
+  },
   rolePermissions: {
     employee: {
-      dashboard:{view:true,create:false,update:false,delete:false,export:false}, business:{view:true,create:true,update:true,delete:false,export:false}, attendance:{view:true,create:false,update:false,delete:false,export:false}, purchases:{view:true,create:true,update:true,delete:false,export:false}, waste:{view:true,create:true,update:true,delete:false,export:false}, fixedCosts:{view:false,create:false,update:false,delete:false,export:false}, variableCosts:{view:true,create:true,update:true,delete:false,export:false}, people:{view:false,create:false,update:false,delete:false,export:false}, schedule:{view:true,create:false,update:false,delete:false,export:false}, settings:{view:false,create:false,update:false,delete:false,export:false}, menu:{view:false,create:false,update:false,delete:false,export:false}, accounts:{view:false,create:false,update:false,delete:false,export:false},
+      dashboard: { view: true, create: false, update: false, delete: false, export: false },
+      business: { view: true, create: true, update: true, delete: false, export: false },
+      attendance: { view: true, create: false, update: false, delete: false, export: false },
+      purchases: { view: true, create: true, update: true, delete: false, export: false },
+      waste: { view: true, create: true, update: true, delete: false, export: false },
+      fixedCosts: { view: false, create: false, update: false, delete: false, export: false },
+      variableCosts: { view: true, create: true, update: true, delete: false, export: false },
+      people: { view: false, create: false, update: false, delete: false, export: false },
+      schedule: { view: true, create: false, update: false, delete: false, export: false },
+      settings: { view: false, create: false, update: false, delete: false, export: false },
+      menu: { view: false, create: false, update: false, delete: false, export: false },
+      accounts: { view: false, create: false, update: false, delete: false, export: false },
     },
     manager: {
-      dashboard:{view:true,create:false,update:false,delete:false,export:true}, business:{view:true,create:true,update:true,delete:false,export:true}, attendance:{view:true,create:true,update:true,delete:true,export:true}, purchases:{view:true,create:true,update:true,delete:false,export:true}, waste:{view:true,create:true,update:true,delete:false,export:true}, fixedCosts:{view:true,create:true,update:true,delete:false,export:true}, variableCosts:{view:true,create:true,update:true,delete:false,export:true}, people:{view:true,create:false,update:false,delete:false,export:false}, schedule:{view:true,create:true,update:true,delete:false,export:true}, settings:{view:false,create:false,update:false,delete:false,export:false}, menu:{view:false,create:false,update:false,delete:false,export:false}, accounts:{view:false,create:false,update:false,delete:false,export:false},
+      dashboard: { view: true, create: false, update: false, delete: false, export: true },
+      business: { view: true, create: true, update: true, delete: false, export: true },
+      attendance: { view: true, create: true, update: true, delete: true, export: true },
+      purchases: { view: true, create: true, update: true, delete: false, export: true },
+      waste: { view: true, create: true, update: true, delete: false, export: true },
+      fixedCosts: { view: true, create: true, update: true, delete: false, export: true },
+      variableCosts: { view: true, create: true, update: true, delete: false, export: true },
+      people: { view: true, create: false, update: false, delete: false, export: false },
+      schedule: { view: true, create: true, update: true, delete: false, export: true },
+      settings: { view: false, create: false, update: false, delete: false, export: false },
+      menu: { view: false, create: false, update: false, delete: false, export: false },
+      accounts: { view: false, create: false, update: false, delete: false, export: false },
     },
     admin: {
-      dashboard:{view:true,create:false,update:false,delete:false,export:true}, business:{view:true,create:true,update:true,delete:true,export:true}, attendance:{view:true,create:true,update:true,delete:true,export:true}, purchases:{view:true,create:true,update:true,delete:true,export:true}, waste:{view:true,create:true,update:true,delete:true,export:true}, fixedCosts:{view:true,create:true,update:true,delete:true,export:true}, variableCosts:{view:true,create:true,update:true,delete:true,export:true}, people:{view:true,create:true,update:true,delete:false,export:true}, schedule:{view:true,create:true,update:true,delete:true,export:true}, settings:{view:false,create:false,update:false,delete:false,export:false}, menu:{view:false,create:false,update:false,delete:false,export:false}, accounts:{view:false,create:false,update:false,delete:false,export:false},
+      dashboard: { view: true, create: false, update: false, delete: false, export: true },
+      business: { view: true, create: true, update: true, delete: true, export: true },
+      attendance: { view: true, create: true, update: true, delete: true, export: true },
+      purchases: { view: true, create: true, update: true, delete: true, export: true },
+      waste: { view: true, create: true, update: true, delete: true, export: true },
+      fixedCosts: { view: true, create: true, update: true, delete: true, export: true },
+      variableCosts: { view: true, create: true, update: true, delete: true, export: true },
+      people: { view: true, create: true, update: true, delete: false, export: true },
+      schedule: { view: true, create: true, update: true, delete: true, export: true },
+      settings: { view: false, create: false, update: false, delete: false, export: false },
+      menu: { view: false, create: false, update: false, delete: false, export: false },
+      accounts: { view: false, create: false, update: false, delete: false, export: false },
     },
   },
-  dataScopes: { employee:"own", manager:"store", admin:"authorized" },
+  dataScopes: { employee: "own", manager: "store", admin: "authorized" },
   modules: {
     business: true,
     purchases: true,
@@ -614,7 +713,10 @@ export const DEFAULT_SETTINGS: SystemSettings = {
   },
 }
 
-export interface DateRange { start: ISODate; end: ISODate }
+export interface DateRange {
+  start: ISODate
+  end: ISODate
+}
 
 export interface AnalyticsSummary {
   revenue: number
@@ -639,30 +741,60 @@ export interface AnalyticsSummary {
   wasteRate: number
 }
 
-export interface TrendPoint { label: string; revenue: number; profit: number; expenses: number }
-export interface StoreOperatingSummary extends AnalyticsSummary { storeId: ID; storeCode: string; storeName: string }
+export interface TrendPoint {
+  label: string
+  revenue: number
+  profit: number
+  expenses: number
+}
+export interface StoreOperatingSummary extends AnalyticsSummary {
+  storeId: ID
+  storeCode: string
+  storeName: string
+}
 
 export function createId(prefix = "record"): ID {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return `${prefix}_${crypto.randomUUID()}`
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function")
+    return `${prefix}_${crypto.randomUUID()}`
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2)}`
 }
-export function nowISO(): ISODateTime { return new Date().toISOString() }
+export function nowISO(): ISODateTime {
+  return new Date().toISOString()
+}
 export function todayLocalISO(): ISODate {
-  const d = new Date(); const y = d.getFullYear(); const m = String(d.getMonth() + 1).padStart(2, "0"); const day = String(d.getDate()).padStart(2, "0")
+  const d = new Date()
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, "0")
+  const day = String(d.getDate()).padStart(2, "0")
   return `${y}-${m}-${day}`
 }
-export function currentMonthLocal(): string { return todayLocalISO().slice(0, 7) }
+export function currentMonthLocal(): string {
+  return todayLocalISO().slice(0, 7)
+}
 export function parseMoney(value: string | number): number {
   if (typeof value === "number") return Number.isFinite(value) ? value : 0
-  const parsed = Number(value.replace(/,/g, "").trim()); return Number.isFinite(parsed) ? parsed : 0
+  const parsed = Number(value.replace(/,/g, "").trim())
+  return Number.isFinite(parsed) ? parsed : 0
 }
 export function formatMoney(value: number, decimals = 0): string {
-  return new Intl.NumberFormat("zh-TW", { style: "currency", currency: "TWD", minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(value)
+  return new Intl.NumberFormat("zh-TW", {
+    style: "currency",
+    currency: "TWD",
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  }).format(value)
 }
-export function formatPercent(value: number, decimals = 1): string { return Number.isFinite(value) ? `${value.toFixed(decimals)}%` : "0%" }
+export function formatPercent(value: number, decimals = 1): string {
+  return Number.isFinite(value) ? `${value.toFixed(decimals)}%` : "0%"
+}
 export function hoursBetween(startTime: string, endTime: string): number {
-  const [sh, sm] = startTime.split(":").map(Number); const [eh, em] = endTime.split(":").map(Number)
+  const [sh, sm] = startTime.split(":").map(Number)
+  const [eh, em] = endTime.split(":").map(Number)
   if (![sh, sm, eh, em].every(Number.isFinite)) return 0
-  let minutes = eh * 60 + em - (sh * 60 + sm); if (minutes < 0) minutes += 24 * 60; return minutes / 60
+  let minutes = eh * 60 + em - (sh * 60 + sm)
+  if (minutes < 0) minutes += 24 * 60
+  return minutes / 60
 }
-export function daysInMonth(year: number, monthIndexZeroBased: number): number { return new Date(year, monthIndexZeroBased + 1, 0).getDate() }
+export function daysInMonth(year: number, monthIndexZeroBased: number): number {
+  return new Date(year, monthIndexZeroBased + 1, 0).getDate()
+}

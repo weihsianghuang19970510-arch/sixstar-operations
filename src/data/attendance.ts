@@ -1,4 +1,10 @@
-import { createId, nowISO, type Employee, type EmployeePosition, type EmployeeType } from "../types/domain"
+import {
+  createId,
+  nowISO,
+  type Employee,
+  type EmployeePosition,
+  type EmployeeType,
+} from "../types/domain"
 import { supabase, supabaseConfigured } from "../lib/supabase"
 import { readJSON, subscribeStorage, writeJSON } from "./storage"
 
@@ -57,15 +63,27 @@ export function employeeTypeLabel(type: EmployeeType): string {
   return type === "full_time" ? "正職" : "工讀"
 }
 
-export function localLaborCost(employee: Employee, workedHours: number | null, date: string): number {
-  const multiplier = employee.costMultiplierOverride && employee.costMultiplierOverride > 0 ? employee.costMultiplierOverride : 1
-  if (employee.employeeType === "part_time") return Math.round(((employee.hourlyRate ?? 0) * (workedHours ?? 0) * multiplier) * 100) / 100
+export function localLaborCost(
+  employee: Employee,
+  workedHours: number | null,
+  date: string,
+): number {
+  const multiplier =
+    employee.costMultiplierOverride && employee.costMultiplierOverride > 0
+      ? employee.costMultiplierOverride
+      : 1
+  if (employee.employeeType === "part_time")
+    return Math.round((employee.hourlyRate ?? 0) * (workedHours ?? 0) * multiplier * 100) / 100
   const [year, month] = date.split("-").map(Number)
   const days = new Date(year, month, 0).getDate()
   return Math.round((((employee.monthlySalary ?? 0) * multiplier) / Math.max(days, 1)) * 100) / 100
 }
 
-export async function getLaborCostRows(startDate: string, endDate: string, storeIds: string[] = []): Promise<LaborCostRow[]> {
+export async function getLaborCostRows(
+  startDate: string,
+  endDate: string,
+  storeIds: string[] = [],
+): Promise<LaborCostRow[]> {
   if (supabaseConfigured && supabase) {
     let query = supabase
       .from("labor_cost_daily")
@@ -83,15 +101,30 @@ export async function getLaborCostRows(startDate: string, endDate: string, store
     }))
   }
   return readLocalAttendance()
-    .filter((row) => row.attendanceDate >= startDate && row.attendanceDate <= endDate && (!storeIds.length || storeIds.includes(row.storeId)))
-    .map((row) => ({ costDate: row.attendanceDate, storeId: row.storeId, employeeId: row.employeeId, laborCost: row.laborCost }))
+    .filter(
+      (row) =>
+        row.attendanceDate >= startDate &&
+        row.attendanceDate <= endDate &&
+        (!storeIds.length || storeIds.includes(row.storeId)),
+    )
+    .map((row) => ({
+      costDate: row.attendanceDate,
+      storeId: row.storeId,
+      employeeId: row.employeeId,
+      laborCost: row.laborCost,
+    }))
 }
 
 export function subscribeAttendance(callback: () => void): () => void {
   if (supabaseConfigured && supabase) {
     const client = supabase
-    const channel = client.channel("attendance-watch").on("postgres_changes", { event: "*", schema: "public", table: "daily_attendance" }, callback).subscribe()
-    return () => { void client.removeChannel(channel) }
+    const channel = client
+      .channel("attendance-watch")
+      .on("postgres_changes", { event: "*", schema: "public", table: "daily_attendance" }, callback)
+      .subscribe()
+    return () => {
+      void client.removeChannel(channel)
+    }
   }
   return subscribeStorage(ATTENDANCE_KEY, ATTENDANCE_EVENT, callback)
 }

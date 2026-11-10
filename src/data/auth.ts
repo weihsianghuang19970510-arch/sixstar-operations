@@ -22,7 +22,8 @@ async function roleForUser(user: User): Promise<UserRole> {
   const { data: contextData, error: contextError } = await supabase.rpc("get_my_app_context")
   if (!contextError && contextData && typeof contextData === "object") {
     const value = String((contextData as Record<string, unknown>).role ?? "")
-    if (value === "super_admin" || value === "admin" || value === "manager" || value === "employee") return value
+    if (value === "super_admin" || value === "admin" || value === "manager" || value === "employee")
+      return value
   }
 
   const { data } = await supabase
@@ -32,7 +33,8 @@ async function roleForUser(user: User): Promise<UserRole> {
     .maybeSingle()
   const roleJoin = data?.roles as unknown as { code?: string } | { code?: string }[] | undefined
   const value = Array.isArray(roleJoin) ? roleJoin[0]?.code : roleJoin?.code
-  if (value === "super_admin" || value === "admin" || value === "manager" || value === "employee") return value
+  if (value === "super_admin" || value === "admin" || value === "manager" || value === "employee")
+    return value
   return "employee"
 }
 
@@ -82,7 +84,8 @@ export async function sendPasswordReset(email: string): Promise<void> {
     if (import.meta.env.DEV) return
     throw new Error("尚未設定 Supabase Auth")
   }
-  const redirectTo = (import.meta.env.VITE_AUTH_REDIRECT_URL as string | undefined) || `${window.location.origin}/`
+  const redirectTo =
+    (import.meta.env.VITE_AUTH_REDIRECT_URL as string | undefined) || `${window.location.origin}/`
   const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo })
   if (error) throw error
 }
@@ -102,7 +105,9 @@ export async function updatePassword(password: string): Promise<void> {
   if (error) throw error
 }
 
-export function subscribeAuth(callback: (user: AppUser | null, event?: string) => void): () => void {
+export function subscribeAuth(
+  callback: (user: AppUser | null, event?: string) => void,
+): () => void {
   if (!supabaseConfigured || !supabase) return () => {}
   const { data } = supabase.auth.onAuthStateChange(async (event, session: Session | null) => {
     callback(session?.user ? await toAppUser(session.user) : null, event)

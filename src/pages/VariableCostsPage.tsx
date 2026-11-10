@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Edit3, Plus, Save, Search, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react"
+import { Edit3, Plus, Save, Search, Trash2, X } from "lucide-react"
 import {
   EmptyState,
   Field,
@@ -9,18 +9,18 @@ import {
   SecondaryButton,
   Tabs,
   inputClass,
-} from "../components/ui";
-import { useSystemNoticeState } from "../lib/systemNotice";
-import { errorMessage } from "../lib/errors";
-import { getSettings, getStores } from "../data/settings";
-import { useModulePermissions } from "../context/PermissionContext";
+} from "../components/ui"
+import { useSystemNoticeState } from "../lib/systemNotice"
+import { errorMessage } from "../lib/errors"
+import { getSettings, getStores } from "../data/settings"
+import { useModulePermissions } from "../context/PermissionContext"
 import {
   createVariableCost,
   deleteVariableCost,
   getVariableCosts,
   updateVariableCost,
   type VariableCostForm,
-} from "../data/variableCosts";
+} from "../data/variableCosts"
 import {
   currentMonthLocal,
   formatMoney,
@@ -28,7 +28,7 @@ import {
   type Store,
   type SystemSettings,
   type VariableCostRecord,
-} from "../types/domain";
+} from "../types/domain"
 
 const blank = (): VariableCostForm => ({
   costDate: todayLocalISO(),
@@ -37,10 +37,10 @@ const blank = (): VariableCostForm => ({
   description: "",
   amount: "",
   note: "",
-});
+})
 
 export default function VariableCostsPage() {
-  const permissions = useModulePermissions("variableCosts");
+  const permissions = useModulePermissions("variableCosts")
   const [stores, setStores] = useState<Store[]>([]),
     [settings, setSettings] = useState<SystemSettings | null>(null),
     [records, setRecords] = useState<VariableCostRecord[]>([]),
@@ -51,32 +51,28 @@ export default function VariableCostsPage() {
     [search, setSearch] = useState(""),
     [month, setMonth] = useState(currentMonthLocal()),
     [storeFilter, setStoreFilter] = useState(""),
-    [saving, setSaving] = useState(false);
-  const form = forms[0];
+    [saving, setSaving] = useState(false)
+  const form = forms[0]
   const load = async () => {
-    const s = await getSettings();
-    setSettings(s);
-    setStores(await getStores());
-    setRecords(await getVariableCosts());
-    const first = s.variableCostCategories.find((c) => c.active);
+    const s = await getSettings()
+    setSettings(s)
+    setStores(await getStores())
+    setRecords(await getVariableCosts())
+    const first = s.variableCostCategories.find((c) => c.active)
     if (first)
       setForms((rows) =>
         rows.map((row) =>
-          s.variableCostCategories.some(
-            (c) => c.id === row.categoryId && c.active,
-          )
+          s.variableCostCategories.some((c) => c.id === row.categoryId && c.active)
             ? row
             : { ...row, categoryId: first.id },
         ),
-      );
-  };
+      )
+  }
   useEffect(() => {
-    void load();
-  }, []);
+    void load()
+  }, [])
   const patchForm = (index: number, patch: Partial<VariableCostForm>) =>
-    setForms((rows) =>
-      rows.map((row, i) => (i === index ? { ...row, ...patch } : row)),
-    );
+    setForms((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)))
   const formError = (row: VariableCostForm) =>
     !row.costDate
       ? "請選擇日期"
@@ -88,7 +84,7 @@ export default function VariableCostsPage() {
             ? "請填寫支出內容"
             : !(Number(row.amount) > 0)
               ? "請填寫大於 0 的金額"
-              : "";
+              : ""
   const addDraft = () =>
     setForms((rows) => [
       ...rows,
@@ -98,37 +94,33 @@ export default function VariableCostsPage() {
         storeId: rows[0].storeId,
         categoryId: rows[0].categoryId,
       },
-    ]);
+    ])
   const save = async () => {
-    if (saving) return;
+    if (saving) return
     try {
-      if (editingId && !permissions.update)
-        throw new Error("你沒有修改變動成本的權限");
-      if (!editingId && !permissions.create)
-        throw new Error("你沒有新增變動成本的權限");
-      const invalidIndex = forms.findIndex((row) => formError(row));
+      if (editingId && !permissions.update) throw new Error("你沒有修改變動成本的權限")
+      if (!editingId && !permissions.create) throw new Error("你沒有新增變動成本的權限")
+      const invalidIndex = forms.findIndex((row) => formError(row))
       if (invalidIndex >= 0)
-        throw new Error(
-          `第 ${invalidIndex + 1} 筆：${formError(forms[invalidIndex])}`,
-        );
-      setSaving(true);
-      if (editingId) await updateVariableCost(editingId, form);
-      else for (const row of forms) await createVariableCost(row);
-      const count = editingId ? 1 : forms.length;
-      await load();
-      setForms([blank()]);
-      setEditingId(null);
-      setMessage(`已儲存 ${count} 筆`);
-      setTab("records");
+        throw new Error(`第 ${invalidIndex + 1} 筆：${formError(forms[invalidIndex])}`)
+      setSaving(true)
+      if (editingId) await updateVariableCost(editingId, form)
+      else for (const row of forms) await createVariableCost(row)
+      const count = editingId ? 1 : forms.length
+      await load()
+      setForms([blank()])
+      setEditingId(null)
+      setMessage(`已儲存 ${count} 筆`)
+      setTab("records")
     } catch (e) {
-      setMessage(errorMessage(e, "儲存失敗"));
+      setMessage(errorMessage(e, "儲存失敗"))
     } finally {
-      setSaving(false);
+      setSaving(false)
     }
-  };
+  }
   const edit = (r: VariableCostRecord) => {
-    if (!permissions.update) return;
-    setEditingId(r.id);
+    if (!permissions.update) return
+    setEditingId(r.id)
     setForms([
       {
         costDate: r.costDate,
@@ -138,26 +130,24 @@ export default function VariableCostsPage() {
         amount: String(r.amount),
         note: r.note,
       },
-    ]);
-    setMessage("");
-    setTab("add");
-  };
+    ])
+    setMessage("")
+    setTab("add")
+  }
   const remove = async (r: VariableCostRecord) => {
-    if (!permissions.delete || !window.confirm("確定刪除這筆變動成本？"))
-      return;
+    if (!permissions.delete || !window.confirm("確定刪除這筆變動成本？")) return
     try {
-      await deleteVariableCost(r.id);
-      await load();
-      setMessage("變動成本已刪除");
+      await deleteVariableCost(r.id)
+      await load()
+      setMessage("變動成本已刪除")
     } catch (e) {
-      setMessage(errorMessage(e, "刪除失敗"));
+      setMessage(errorMessage(e, "刪除失敗"))
     }
-  };
+  }
   const storeName = (id: string) => stores.find((s) => s.id === id)?.name ?? id,
-    catName = (id: string) =>
-      settings?.variableCostCategories.find((c) => c.id === id)?.name ?? id;
+    catName = (id: string) => settings?.variableCostCategories.find((c) => c.id === id)?.name ?? id
   const filtered = useMemo(() => {
-    const q = search.toLowerCase().trim();
+    const q = search.toLowerCase().trim()
     return records.filter(
       (r) =>
         (!month || r.costDate.startsWith(month)) &&
@@ -167,9 +157,9 @@ export default function VariableCostsPage() {
           r.note.toLowerCase().includes(q) ||
           storeName(r.storeId).toLowerCase().includes(q) ||
           catName(r.categoryId).toLowerCase().includes(q)),
-    );
-  }, [records, month, storeFilter, search, stores, settings]);
-  const total = filtered.reduce((sum, row) => sum + row.amount, 0);
+    )
+  }, [records, month, storeFilter, search, stores, settings])
+  const total = filtered.reduce((sum, row) => sum + row.amount, 0)
   return (
     <div>
       <PageHead
@@ -188,16 +178,10 @@ export default function VariableCostsPage() {
         ]}
       />
       {tab === "add" ? (
-        <Panel
-          className="mt-5"
-          title={editingId ? "修改變動成本" : "新增變動成本"}
-        >
+        <Panel className="mt-5" title={editingId ? "修改變動成本" : "新增變動成本"}>
           <div className="space-y-4 p-4 sm:p-6">
             {forms.map((row, index) => (
-              <div
-                key={index}
-                className="rounded-lg border border-zinc-800 bg-transparent p-4"
-              >
+              <div key={index} className="rounded-lg border border-zinc-800 bg-transparent p-4">
                 <div className="mb-4 flex items-center justify-between">
                   <span className="text-sm font-medium text-white">
                     {editingId ? "修改資料" : `第 ${index + 1} 筆`}
@@ -205,9 +189,7 @@ export default function VariableCostsPage() {
                   {!editingId && forms.length > 1 && (
                     <button
                       type="button"
-                      onClick={() =>
-                        setForms((rows) => rows.filter((_, i) => i !== index))
-                      }
+                      onClick={() => setForms((rows) => rows.filter((_, i) => i !== index))}
                       className="rounded-md border border-red-500/40 px-3 py-2 text-red-400"
                     >
                       移除
@@ -220,18 +202,14 @@ export default function VariableCostsPage() {
                       className={inputClass}
                       type="date"
                       value={row.costDate}
-                      onChange={(e) =>
-                        patchForm(index, { costDate: e.target.value })
-                      }
+                      onChange={(e) => patchForm(index, { costDate: e.target.value })}
                     />
                   </Field>
                   <Field label="門市">
                     <select
                       className={inputClass}
                       value={row.storeId}
-                      onChange={(e) =>
-                        patchForm(index, { storeId: e.target.value })
-                      }
+                      onChange={(e) => patchForm(index, { storeId: e.target.value })}
                     >
                       <option value="">請選擇門市</option>
                       {stores.map((s) => (
@@ -245,9 +223,7 @@ export default function VariableCostsPage() {
                     <select
                       className={inputClass}
                       value={row.categoryId}
-                      onChange={(e) =>
-                        patchForm(index, { categoryId: e.target.value })
-                      }
+                      onChange={(e) => patchForm(index, { categoryId: e.target.value })}
                     >
                       {settings?.variableCostCategories
                         .filter((c) => c.active)
@@ -262,9 +238,7 @@ export default function VariableCostsPage() {
                     <input
                       className={inputClass}
                       value={row.description}
-                      onChange={(e) =>
-                        patchForm(index, { description: e.target.value })
-                      }
+                      onChange={(e) => patchForm(index, { description: e.target.value })}
                       placeholder="例如：A4影印紙、燈管、螺絲..."
                     />
                   </Field>
@@ -274,9 +248,7 @@ export default function VariableCostsPage() {
                       type="number"
                       min="0"
                       value={row.amount}
-                      onChange={(e) =>
-                        patchForm(index, { amount: e.target.value })
-                      }
+                      onChange={(e) => patchForm(index, { amount: e.target.value })}
                       placeholder="0"
                     />
                   </Field>
@@ -284,9 +256,7 @@ export default function VariableCostsPage() {
                     <textarea
                       className={`${inputClass} h-auto min-h-28 py-3`}
                       value={row.note}
-                      onChange={(e) =>
-                        patchForm(index, { note: e.target.value })
-                      }
+                      onChange={(e) => patchForm(index, { note: e.target.value })}
                       placeholder="選填"
                     />
                   </Field>
@@ -309,25 +279,18 @@ export default function VariableCostsPage() {
                 <SecondaryButton
                   disabled={saving}
                   onClick={() => {
-                    setEditingId(null);
-                    setForms([blank()]);
-                    setMessage("");
+                    setEditingId(null)
+                    setForms([blank()])
+                    setMessage("")
                   }}
                 >
                   <X size={16} />
                   取消
                 </SecondaryButton>
               )}
-              <PrimaryButton
-                disabled={saving}
-                onClick={() => void save()}
-              >
+              <PrimaryButton disabled={saving} onClick={() => void save()}>
                 <Save size={16} />
-                {saving
-                  ? "儲存中…"
-                  : editingId
-                    ? "儲存修改"
-                    : `儲存 ${forms.length} 筆`}
+                {saving ? "儲存中…" : editingId ? "儲存修改" : `儲存 ${forms.length} 筆`}
               </PrimaryButton>
             </div>
           </div>
@@ -392,9 +355,7 @@ export default function VariableCostsPage() {
                       <td className="px-5 py-4 text-right font-medium text-white">
                         {formatMoney(r.amount)}
                       </td>
-                      <td className="px-5 py-4 text-zinc-500">
-                        {r.note || "—"}
-                      </td>
+                      <td className="px-5 py-4 text-zinc-500">{r.note || "—"}</td>
                       <td className="px-5 py-4 text-right">
                         {permissions.update && (
                           <button
@@ -424,5 +385,5 @@ export default function VariableCostsPage() {
         </Panel>
       )}
     </div>
-  );
+  )
 }

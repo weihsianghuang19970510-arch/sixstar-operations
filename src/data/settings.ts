@@ -9,26 +9,25 @@ import {
   type UnitDefinition,
   type UnitDimension,
   createId,
-} from "../types/domain";
-import { supabase, supabaseConfigured } from "../lib/supabase";
-import { readJSON, subscribeStorage, writeJSON } from "./storage";
-import { calculatePackagingFactors, selectCostUnitId } from "../lib/productUnitSelection";
-import { compareProductCodes } from "../lib/productSort";
+} from "../types/domain"
+import { supabase, supabaseConfigured } from "../lib/supabase"
+import { readJSON, subscribeStorage, writeJSON } from "./storage"
+import { calculatePackagingFactors, selectCostUnitId } from "../lib/productUnitSelection"
+import { compareProductCodes } from "../lib/productSort"
 
-const STORES_KEY = "sixstar_operations_stores_v2";
-const PRODUCTS_KEY = "sixstar_operations_products_v4";
-const SETTINGS_KEY = "sixstar_operations_settings_v2";
-const EVENT = "sixstar-settings-updated";
+const STORES_KEY = "sixstar_operations_stores_v2"
+const PRODUCTS_KEY = "sixstar_operations_products_v4"
+const SETTINGS_KEY = "sixstar_operations_settings_v2"
+const EVENT = "sixstar-settings-updated"
 
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const isUuid = (value?: string) => Boolean(value && UUID_RE.test(value));
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+const isUuid = (value?: string) => Boolean(value && UUID_RE.test(value))
 
 export interface ProductPurchaseUnit {
-  unitId: string;
-  label: string;
-  factorToCostUnit: number;
-  isDefault?: boolean;
+  unitId: string
+  label: string
+  factorToCostUnit: number
+  isDefault?: boolean
 }
 
 export const DEFAULT_PRODUCTS: Product[] = [
@@ -202,31 +201,30 @@ export const DEFAULT_PRODUCTS: Product[] = [
     referenceCost: 38.75,
     active: true,
   },
-];
+]
 
 function n(value: unknown): number | undefined {
-  if (value === null || value === undefined || value === "") return undefined;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : undefined;
+  if (value === null || value === undefined || value === "") return undefined
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : undefined
 }
 
 function mergeUnitDefinitions(saved?: UnitDefinition[]): UnitDefinition[] {
-  if (saved === undefined) return [...DEFAULT_UNIT_DEFINITIONS];
+  if (saved === undefined) return [...DEFAULT_UNIT_DEFINITIONS]
   return [...saved].sort(
-    (a, b) =>
-      a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, "zh-TW"),
-  );
+    (a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, "zh-TW"),
+  )
 }
 
 function mergeRolePermissions(
   role: "employee" | "manager" | "admin",
   saved?: Partial<SystemSettings["rolePermissions"]["employee"]>,
 ) {
-  const base = DEFAULT_SETTINGS.rolePermissions[role];
-  const next = { ...base } as SystemSettings["rolePermissions"][typeof role];
+  const base = DEFAULT_SETTINGS.rolePermissions[role]
+  const next = { ...base } as SystemSettings["rolePermissions"][typeof role]
   for (const module of Object.keys(base) as Array<keyof typeof base>)
-    next[module] = { ...base[module], ...(saved?.[module] ?? {}) };
-  return next;
+    next[module] = { ...base[module], ...(saved?.[module] ?? {}) }
+  return next
 }
 
 function mergedSettings(saved: Partial<SystemSettings>): SystemSettings {
@@ -263,25 +261,19 @@ function mergedSettings(saved: Partial<SystemSettings>): SystemSettings {
     },
     loginUi: { ...DEFAULT_SETTINGS.loginUi, ...(saved.loginUi ?? {}) },
     rolePermissions: {
-      employee: mergeRolePermissions(
-        "employee",
-        saved.rolePermissions?.employee,
-      ),
+      employee: mergeRolePermissions("employee", saved.rolePermissions?.employee),
       manager: mergeRolePermissions("manager", saved.rolePermissions?.manager),
       admin: mergeRolePermissions("admin", saved.rolePermissions?.admin),
     },
     dataScopes: { ...DEFAULT_SETTINGS.dataScopes, ...(saved.dataScopes ?? {}) },
     modules: { ...DEFAULT_SETTINGS.modules, ...(saved.modules ?? {}) },
-  };
+  }
 }
 
-function normalizeProduct(
-  input: Partial<Product> & { id: string; name: string },
-): Product {
-  const legacyUnitsPerBox = n(input.packagesPerCase);
-  const legacyUnitsPerPack =
-    n(input.unitsPerPackage) ?? n(input.gramsPerPackage);
-  const legacyUnitsPerServing = n(input.gramsPerPortion);
+function normalizeProduct(input: Partial<Product> & { id: string; name: string }): Product {
+  const legacyUnitsPerBox = n(input.packagesPerCase)
+  const legacyUnitsPerPack = n(input.unitsPerPackage) ?? n(input.gramsPerPackage)
+  const legacyUnitsPerServing = n(input.gramsPerPortion)
   return {
     id: input.id,
     code: input.code?.trim() || input.id,
@@ -293,12 +285,13 @@ function normalizeProduct(
     unitsPerServing: n(input.unitsPerServing) ?? legacyUnitsPerServing,
     unit: input.unit?.trim() || "份",
     referenceCost: Number(input.referenceCost ?? 0),
-    stockDeductionPerMeal: input.stockDeductionPerMeal == null ? null : Number(input.stockDeductionPerMeal),
+    stockDeductionPerMeal:
+      input.stockDeductionPerMeal == null ? null : Number(input.stockDeductionPerMeal),
     active: input.active ?? true,
     defaultPurchaseUnitId: input.defaultPurchaseUnitId,
     costUnitId: input.costUnitId,
     unitConversions: input.unitConversions,
-  };
+  }
 }
 
 const dbDimension = (value: string): UnitDimension => {
@@ -309,27 +302,27 @@ const dbDimension = (value: string): UnitDimension => {
     value === "volume" ||
     value === "length"
   )
-    return value;
-  return "custom";
-};
+    return value
+  return "custom"
+}
 
 async function loadDbUnits(): Promise<
   Array<{
-    id: string;
-    code: string;
-    name: string;
-    dimension: UnitDimension;
-    active: boolean;
-    sortOrder: number;
+    id: string
+    code: string
+    name: string
+    dimension: UnitDimension
+    active: boolean
+    sortOrder: number
   }>
 > {
-  if (!supabaseConfigured || !supabase) return [];
+  if (!supabaseConfigured || !supabase) return []
   const { data, error } = await supabase
     .from("units")
     .select("id,code,name,unit_type,is_active,sort_order")
     .is("deleted_at", null)
-    .order("sort_order");
-  if (error) throw error;
+    .order("sort_order")
+  if (error) throw error
   return (data ?? []).map((row) => ({
     id: String(row.id),
     code: String(row.code),
@@ -337,57 +330,50 @@ async function loadDbUnits(): Promise<
     dimension: dbDimension(String(row.unit_type)),
     active: Boolean(row.is_active),
     sortOrder: Number(row.sort_order ?? 100),
-  }));
+  }))
 }
 
 async function loadDbVariableCategories() {
-  if (!supabaseConfigured || !supabase) return [];
+  if (!supabaseConfigured || !supabase) return []
   const { data, error } = await supabase
     .from("variable_cost_categories")
     .select("id,name,is_active,sort_order")
     .is("deleted_at", null)
-    .order("sort_order");
-  if (error) throw error;
+    .order("sort_order")
+  if (error) throw error
   return (data ?? []).map((row) => ({
     id: String(row.id),
     name: String(row.name),
     active: Boolean(row.is_active),
-  }));
+  }))
 }
 
 async function loadDbPurchaseCategories() {
-  if (!supabaseConfigured || !supabase) return [];
+  if (!supabaseConfigured || !supabase) return []
   const { data, error } = await supabase
     .from("purchase_categories")
     .select("code,name,is_active,counts_as_food_cost")
     .is("deleted_at", null)
-    .order("sort_order");
-  if (error) throw error;
+    .order("sort_order")
+  if (error) throw error
   return (data ?? []).map((row) => ({
     id: String(row.code),
     name: String(row.name),
     active: Boolean(row.is_active),
     countsAsFoodCost: Boolean(row.counts_as_food_cost),
-  }));
+  }))
 }
 
 export async function getSettings(): Promise<SystemSettings> {
   if (supabaseConfigured && supabase) {
-    const [{ data, error }, dbUnits, variableCategories, purchaseCategories] =
-      await Promise.all([
-        supabase
-          .from("app_settings")
-          .select("value")
-          .eq("setting_key", "system")
-          .maybeSingle(),
-        loadDbUnits(),
-        loadDbVariableCategories(),
-        loadDbPurchaseCategories(),
-      ]);
-    if (error) throw error;
-    const merged = mergedSettings(
-      (data?.value ?? {}) as Partial<SystemSettings>,
-    );
+    const [{ data, error }, dbUnits, variableCategories, purchaseCategories] = await Promise.all([
+      supabase.from("app_settings").select("value").eq("setting_key", "system").maybeSingle(),
+      loadDbUnits(),
+      loadDbVariableCategories(),
+      loadDbPurchaseCategories(),
+    ])
+    if (error) throw error
+    const merged = mergedSettings((data?.value ?? {}) as Partial<SystemSettings>)
     if (dbUnits.length)
       merged.unitDefinitions = dbUnits.map((u) => ({
         id: u.id,
@@ -395,74 +381,71 @@ export async function getSettings(): Promise<SystemSettings> {
         dimension: u.dimension,
         active: u.active,
         sortOrder: u.sortOrder,
-      }));
-    if (variableCategories.length)
-      merged.variableCostCategories = variableCategories;
+      }))
+    if (variableCategories.length) merged.variableCostCategories = variableCategories
     if (purchaseCategories.length) {
-      merged.purchaseCategoryDefinitions = purchaseCategories;
-      merged.foodCostCategories = purchaseCategories.filter((category) => category.countsAsFoodCost).map((category) => category.id);
+      merged.purchaseCategoryDefinitions = purchaseCategories
+      merged.foodCostCategories = purchaseCategories
+        .filter((category) => category.countsAsFoodCost)
+        .map((category) => category.id)
     }
-    return merged;
+    return merged
   }
-  return mergedSettings(readJSON<Partial<SystemSettings>>(SETTINGS_KEY, {}));
+  return mergedSettings(readJSON<Partial<SystemSettings>>(SETTINGS_KEY, {}))
 }
 
 async function syncUnits(units: UnitDefinition[]) {
-  if (!supabaseConfigured || !supabase) return;
-  const existing = await loadDbUnits();
-  const keepIds = new Set<string>();
+  if (!supabaseConfigured || !supabase) return
+  const existing = await loadDbUnits()
+  const keepIds = new Set<string>()
   for (const unit of units) {
     const payload = {
       name: unit.name.trim(),
       unit_type: unit.dimension,
       is_active: unit.active,
       sort_order: unit.sortOrder,
-    };
-    if (!payload.name) continue;
+    }
+    if (!payload.name) continue
     if (isUuid(unit.id)) {
-      keepIds.add(unit.id);
-      const { error } = await supabase
-        .from("units")
-        .update(payload)
-        .eq("id", unit.id);
-      if (error) throw error;
+      keepIds.add(unit.id)
+      const { error } = await supabase.from("units").update(payload).eq("id", unit.id)
+      if (error) throw error
     } else {
-      const codeBase = unit.id.replace(/[^a-zA-Z0-9_]+/g, "_").toLowerCase();
+      const codeBase = unit.id.replace(/[^a-zA-Z0-9_]+/g, "_").toLowerCase()
       const code =
         codeBase && !codeBase.startsWith("unit_")
           ? codeBase
-          : `custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+          : `custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
       const { data, error } = await supabase
         .from("units")
         .insert({ ...payload, code, symbol: unit.name, is_system: false })
         .select("id")
-        .single();
-      if (error) throw error;
-      keepIds.add(String(data.id));
+        .single()
+      if (error) throw error
+      keepIds.add(String(data.id))
     }
   }
   for (const row of existing) {
     if (!keepIds.has(row.id)) {
-      const { error } = await supabase.from("units").delete().eq("id", row.id);
-      if (error)
-        throw new Error(`單位「${row.name}」無法永久刪除：${error.message}`);
+      const { error } = await supabase.from("units").delete().eq("id", row.id)
+      if (error) throw new Error(`單位「${row.name}」無法永久刪除：${error.message}`)
     }
   }
 }
 
 async function syncVariableCategories(settings: SystemSettings) {
-  if (!supabaseConfigured || !supabase) return;
+  if (!supabaseConfigured || !supabase) return
   const { data: existing, error } = await supabase
     .from("variable_cost_categories")
     .select("id,code,is_active")
-    .is("deleted_at", null);
-  if (error) throw error;
-  const keepIds = new Set<string>();
-  let sort = 10;
+    .is("deleted_at", null)
+  if (error) throw error
+  const keepIds = new Set<string>()
+  let sort = 10
   for (const item of settings.variableCostCategories) {
-    if (!item.name.trim()) continue;
+    if (!item.name.trim()) continue
     if (isUuid(item.id)) {
-      keepIds.add(item.id);
+      keepIds.add(item.id)
       const { error: updateError } = await supabase
         .from("variable_cost_categories")
         .update({
@@ -470,14 +453,14 @@ async function syncVariableCategories(settings: SystemSettings) {
           is_active: item.active,
           sort_order: sort,
         })
-        .eq("id", item.id);
-      if (updateError) throw updateError;
+        .eq("id", item.id)
+      if (updateError) throw updateError
     } else {
-      const codeBase = item.id.replace(/[^a-zA-Z0-9_]+/g, "_").toLowerCase();
+      const codeBase = item.id.replace(/[^a-zA-Z0-9_]+/g, "_").toLowerCase()
       const code =
         codeBase && !codeBase.startsWith("vc_")
           ? codeBase
-          : `custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+          : `custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
       const { data, error: insertError } = await supabase
         .from("variable_cost_categories")
         .insert({
@@ -488,37 +471,36 @@ async function syncVariableCategories(settings: SystemSettings) {
           sort_order: sort,
         })
         .select("id")
-        .single();
-      if (insertError) throw insertError;
-      keepIds.add(String(data.id));
+        .single()
+      if (insertError) throw insertError
+      keepIds.add(String(data.id))
     }
-    sort += 10;
+    sort += 10
   }
   for (const row of existing ?? []) {
     if (!keepIds.has(String(row.id))) {
       const { error: deleteError } = await supabase
         .from("variable_cost_categories")
         .delete()
-        .eq("id", row.id);
-      if (deleteError)
-        throw new Error(`變動成本分類無法永久刪除：${deleteError.message}`);
+        .eq("id", row.id)
+      if (deleteError) throw new Error(`變動成本分類無法永久刪除：${deleteError.message}`)
     }
   }
 }
 
 async function syncPurchaseCategories(settings: SystemSettings) {
-  if (!supabaseConfigured || !supabase) return;
+  if (!supabaseConfigured || !supabase) return
   const { data: existing, error } = await supabase
     .from("purchase_categories")
     .select("id,code")
-    .is("deleted_at", null);
-  if (error) throw error;
-  const keep = new Set<string>();
-  let sort = 10;
+    .is("deleted_at", null)
+  if (error) throw error
+  const keep = new Set<string>()
+  let sort = 10
   for (const item of settings.purchaseCategoryDefinitions) {
-    if (!item.name.trim()) continue;
-    keep.add(item.id);
-    const found = (existing ?? []).find((row) => String(row.code) === item.id);
+    if (!item.name.trim()) continue
+    keep.add(item.id)
+    const found = (existing ?? []).find((row) => String(row.code) === item.id)
     if (found) {
       const { error: updateError } = await supabase
         .from("purchase_categories")
@@ -528,31 +510,28 @@ async function syncPurchaseCategories(settings: SystemSettings) {
           counts_as_food_cost: settings.foodCostCategories.includes(item.id),
           sort_order: sort,
         })
-        .eq("id", found.id);
-      if (updateError) throw updateError;
+        .eq("id", found.id)
+      if (updateError) throw updateError
     } else {
-      const { error: insertError } = await supabase
-        .from("purchase_categories")
-        .insert({
-          code: item.id,
-          name: item.name.trim(),
-          is_active: item.active,
-          counts_as_food_cost: settings.foodCostCategories.includes(item.id),
-          is_system: false,
-          sort_order: sort,
-        });
-      if (insertError) throw insertError;
+      const { error: insertError } = await supabase.from("purchase_categories").insert({
+        code: item.id,
+        name: item.name.trim(),
+        is_active: item.active,
+        counts_as_food_cost: settings.foodCostCategories.includes(item.id),
+        is_system: false,
+        sort_order: sort,
+      })
+      if (insertError) throw insertError
     }
-    sort += 10;
+    sort += 10
   }
   for (const row of existing ?? [])
     if (!keep.has(String(row.code))) {
       const { error: deleteError } = await supabase
         .from("purchase_categories")
         .delete()
-        .eq("id", row.id);
-      if (deleteError)
-        throw new Error(`進貨分類無法永久刪除：${deleteError.message}`);
+        .eq("id", row.id)
+      if (deleteError) throw new Error(`進貨分類無法永久刪除：${deleteError.message}`)
     }
 }
 
@@ -563,28 +542,27 @@ export async function saveSettings(
   const normalized = {
     ...settings,
     unitDefinitions: mergeUnitDefinitions(settings.unitDefinitions),
-  };
+  }
   if (supabaseConfigured && supabase) {
-    const { error } = await supabase.rpc("save_system_settings", { p_value: normalized });
-    if (error) throw error;
+    const { error } = await supabase.rpc("save_system_settings", { p_value: normalized })
+    if (error) throw error
     if (syncAdminData)
       await Promise.all([
         syncUnits(normalized.unitDefinitions),
         syncVariableCategories(normalized),
         syncPurchaseCategories(normalized),
-      ]);
-    return getSettings();
+      ])
+    return getSettings()
   }
-  writeJSON(SETTINGS_KEY, normalized, EVENT);
-  return normalized;
+  writeJSON(SETTINGS_KEY, normalized, EVENT)
+  return normalized
 }
 
 export async function getStores(includeInactive = false): Promise<Store[]> {
   if (supabaseConfigured && supabase) {
-    const { data: rpcData, error: rpcError } = await supabase.rpc(
-      "load_accessible_stores",
-      { p_include_inactive: includeInactive },
-    );
+    const { data: rpcData, error: rpcError } = await supabase.rpc("load_accessible_stores", {
+      p_include_inactive: includeInactive,
+    })
     if (!rpcError && Array.isArray(rpcData)) {
       return rpcData.map((row: Record<string, unknown>) => ({
         id: String(row.id),
@@ -592,39 +570,39 @@ export async function getStores(includeInactive = false): Promise<Store[]> {
         name: String(row.name),
         active: Boolean(row.is_active),
         storeType: row.store_type === "factory" ? "factory" : "retail",
-      }));
+      }))
     }
     let query = supabase
       .from("stores")
       .select("id,code,name,is_active,store_type")
       .is("deleted_at", null)
       .order("sort_order")
-      .order("code");
-    if (!includeInactive) query = query.eq("is_active", true);
-    const { data, error } = await query;
-    if (error) throw rpcError ?? error;
+      .order("code")
+    if (!includeInactive) query = query.eq("is_active", true)
+    const { data, error } = await query
+    if (error) throw rpcError ?? error
     return (data ?? []).map((row) => ({
       id: String(row.id),
       code: String(row.code),
       name: String(row.name),
       active: Boolean(row.is_active),
       storeType: row.store_type === "factory" ? "factory" : "retail",
-    }));
+    }))
   }
-  const stores = readJSON<Store[]>(STORES_KEY, DEFAULT_STORES);
-  return includeInactive ? stores : stores.filter((s) => s.active);
+  const stores = readJSON<Store[]>(STORES_KEY, DEFAULT_STORES)
+  return includeInactive ? stores : stores.filter((s) => s.active)
 }
 
 export async function saveStore(input: Store): Promise<Store> {
-  const next = { ...input, code: input.code.trim(), name: input.name.trim() };
-  if (!next.code || !next.name) throw new Error("門市代碼與名稱不可空白");
+  const next = { ...input, code: input.code.trim(), name: input.name.trim() }
+  if (!next.code || !next.name) throw new Error("門市代碼與名稱不可空白")
   if (supabaseConfigured && supabase) {
     const payload = {
       code: next.code,
       name: next.name,
       is_active: next.active,
       store_type: next.storeType ?? "retail",
-    };
+    }
     const result = isUuid(next.id)
       ? await supabase
           .from("stores")
@@ -636,23 +614,23 @@ export async function saveStore(input: Store): Promise<Store> {
           .from("stores")
           .insert(payload)
           .select("id,code,name,is_active,store_type")
-          .single();
-    if (result.error) throw result.error;
+          .single()
+    if (result.error) throw result.error
     return {
       id: String(result.data.id),
       code: String(result.data.code),
       name: String(result.data.name),
       active: Boolean(result.data.is_active),
       storeType: result.data.store_type === "factory" ? "factory" : "retail",
-    };
+    }
   }
   const stores = readJSON<Store[]>(STORES_KEY, DEFAULT_STORES),
-    i = stores.findIndex((s) => s.id === next.id);
-  const local = { ...next, id: next.id || createId("store") };
-  if (i >= 0) stores[i] = local;
-  else stores.push(local);
-  writeJSON(STORES_KEY, stores, EVENT);
-  return local;
+    i = stores.findIndex((s) => s.id === next.id)
+  const local = { ...next, id: next.id || createId("store") }
+  if (i >= 0) stores[i] = local
+  else stores.push(local)
+  writeJSON(STORES_KEY, stores, EVENT)
+  return local
 }
 
 export async function getProducts(includeInactive = false): Promise<Product[]> {
@@ -665,9 +643,9 @@ export async function getProducts(includeInactive = false): Promise<Product[]> {
         .is("deleted_at", null)
         .eq("is_active", true)
         .order("sort_order"),
-    ]);
-    if (conversionsResult.error) throw conversionsResult.error;
-    const unitMap = new Map(units.map((u) => [u.id, u]));
+    ])
+    if (conversionsResult.error) throw conversionsResult.error
+    const unitMap = new Map(units.map((u) => [u.id, u]))
     let query = supabase
       .from("products")
       .select(
@@ -675,72 +653,69 @@ export async function getProducts(includeInactive = false): Promise<Product[]> {
       )
       .is("deleted_at", null)
       .order("sort_order")
-      .order("code");
-    if (!includeInactive) query = query.eq("is_active", true);
-    const { data, error } = await query;
-    if (error) throw error;
-    return (data ?? []).map((row) => {
-      const productId = String(row.id);
-      const baseUnitId = row.base_unit_id
-        ? String(row.base_unit_id)
-        : undefined;
-      const baseUnit = baseUnitId ? unitMap.get(baseUnitId) : undefined;
-      const convs = (conversionsResult.data ?? [])
-        .filter((c) => String(c.product_id) === productId)
-        .map((c) => ({
-          unitId: String(c.unit_id),
-          factorToCostUnit: Number(c.quantity_in_base_unit),
-          active: Boolean(c.is_active),
-        }));
-      const defaultConv = (conversionsResult.data ?? []).find(
-        (c) => String(c.product_id) === productId && Boolean(c.is_default),
-      );
-      return normalizeProduct({
-        id: productId,
-        code: String(row.code),
-        name: String(row.name),
-        category: row.category as ProductCategory,
-        packagingSpec: String(row.packaging_spec ?? ""),
-        unitsPerBox: n(row.units_per_box),
-        unitsPerPack: n(row.units_per_pack),
-        unitsPerServing: n(row.units_per_portion),
-        referenceCost: Number(row.reference_cost ?? 0),
-        stockDeductionPerMeal: row.stock_deduction_per_meal == null ? null : Number(row.stock_deduction_per_meal),
-        unit: baseUnit?.name ?? "份",
-        active: Boolean(row.is_active),
-        costUnitId: baseUnitId,
-        defaultPurchaseUnitId: defaultConv
-          ? String(defaultConv.unit_id)
-          : undefined,
-        unitConversions: convs,
-      });
-    }).sort(compareProductCodes);
+      .order("code")
+    if (!includeInactive) query = query.eq("is_active", true)
+    const { data, error } = await query
+    if (error) throw error
+    return (data ?? [])
+      .map((row) => {
+        const productId = String(row.id)
+        const baseUnitId = row.base_unit_id ? String(row.base_unit_id) : undefined
+        const baseUnit = baseUnitId ? unitMap.get(baseUnitId) : undefined
+        const convs = (conversionsResult.data ?? [])
+          .filter((c) => String(c.product_id) === productId)
+          .map((c) => ({
+            unitId: String(c.unit_id),
+            factorToCostUnit: Number(c.quantity_in_base_unit),
+            active: Boolean(c.is_active),
+          }))
+        const defaultConv = (conversionsResult.data ?? []).find(
+          (c) => String(c.product_id) === productId && Boolean(c.is_default),
+        )
+        return normalizeProduct({
+          id: productId,
+          code: String(row.code),
+          name: String(row.name),
+          category: row.category as ProductCategory,
+          packagingSpec: String(row.packaging_spec ?? ""),
+          unitsPerBox: n(row.units_per_box),
+          unitsPerPack: n(row.units_per_pack),
+          unitsPerServing: n(row.units_per_portion),
+          referenceCost: Number(row.reference_cost ?? 0),
+          stockDeductionPerMeal:
+            row.stock_deduction_per_meal == null ? null : Number(row.stock_deduction_per_meal),
+          unit: baseUnit?.name ?? "份",
+          active: Boolean(row.is_active),
+          costUnitId: baseUnitId,
+          defaultPurchaseUnitId: defaultConv ? String(defaultConv.unit_id) : undefined,
+          unitConversions: convs,
+        })
+      })
+      .sort(compareProductCodes)
   }
-  const savedV4 = readJSON<
-    Array<Partial<Product> & { id: string; name: string }>
-  >(PRODUCTS_KEY, []);
-  const savedLegacy = readJSON<
-    Array<Partial<Product> & { id: string; name: string }>
-  >("sixstar_operations_products_v3", []);
-  const saved = savedV4.length ? savedV4 : savedLegacy;
-  const products = saved.map(normalizeProduct);
-  const byCode = new Set(products.map((p) => p.code));
-  const merged = [...products];
-  for (const product of DEFAULT_PRODUCTS)
-    if (!byCode.has(product.code)) merged.push(product);
-  const sorted = merged.sort(compareProductCodes);
-  return includeInactive ? sorted : sorted.filter((p) => p.active);
+  const savedV4 = readJSON<Array<Partial<Product> & { id: string; name: string }>>(PRODUCTS_KEY, [])
+  const savedLegacy = readJSON<Array<Partial<Product> & { id: string; name: string }>>(
+    "sixstar_operations_products_v3",
+    [],
+  )
+  const saved = savedV4.length ? savedV4 : savedLegacy
+  const products = saved.map(normalizeProduct)
+  const byCode = new Set(products.map((p) => p.code))
+  const merged = [...products]
+  for (const product of DEFAULT_PRODUCTS) if (!byCode.has(product.code)) merged.push(product)
+  const sorted = merged.sort(compareProductCodes)
+  return includeInactive ? sorted : sorted.filter((p) => p.active)
 }
 
 async function resolveUnitId(product: Product): Promise<string | null> {
-  if (!supabaseConfigured || !supabase) return product.costUnitId ?? null;
+  if (!supabaseConfigured || !supabase) return product.costUnitId ?? null
   const { data, error } = await supabase
     .from("units")
     .select("id,name,code")
     .is("deleted_at", null)
-    .eq("is_active", true);
-  if (error) throw error;
-  return selectCostUnitId(product, data ?? []);
+    .eq("is_active", true)
+  if (error) throw error
+  return selectCostUnitId(product, data ?? [])
 }
 
 async function syncProductUnitConversions(
@@ -749,26 +724,24 @@ async function syncProductUnitConversions(
   baseUnitId: string,
   previousBaseUnitId?: string,
 ): Promise<void> {
-  if (!supabaseConfigured || !supabase) return;
+  if (!supabaseConfigured || !supabase) return
   const { data: units, error } = await supabase
     .from("units")
     .select("id,code,name")
     .is("deleted_at", null)
-    .in("code", ["box", "pack"]);
-  if (error) throw error;
-  const box = units?.find((unit) => unit.code === "box" || unit.name === "箱");
-  const pack = units?.find(
-    (unit) => unit.code === "pack" || unit.name === "包",
-  );
-  const unitsPerBox = n(product.unitsPerBox) ?? 0;
-  const unitsPerPack = n(product.unitsPerPack) ?? 0;
+    .in("code", ["box", "pack"])
+  if (error) throw error
+  const box = units?.find((unit) => unit.code === "box" || unit.name === "箱")
+  const pack = units?.find((unit) => unit.code === "pack" || unit.name === "包")
+  const unitsPerBox = n(product.unitsPerBox) ?? 0
+  const unitsPerPack = n(product.unitsPerPack) ?? 0
   const { packFactor, boxFactor } = calculatePackagingFactors({
     unitsPerBox,
     unitsPerPack,
     unitsPerServing: n(product.unitsPerServing) ?? 0,
     baseIsBox: Boolean(box && String(box.id) === baseUnitId),
     baseIsPack: Boolean(pack && String(pack.id) === baseUnitId),
-  });
+  })
   const rows = [
     {
       product_id: productId,
@@ -779,7 +752,7 @@ async function syncProductUnitConversions(
       deleted_at: null,
       sort_order: 30,
     },
-  ];
+  ]
   if (pack && String(pack.id) !== baseUnitId && packFactor > 0)
     rows.push({
       product_id: productId,
@@ -789,7 +762,7 @@ async function syncProductUnitConversions(
       is_active: true,
       deleted_at: null,
       sort_order: 20,
-    });
+    })
   if (box && String(box.id) !== baseUnitId && boxFactor > 0)
     rows.push({
       product_id: productId,
@@ -799,27 +772,33 @@ async function syncProductUnitConversions(
       is_active: true,
       deleted_at: null,
       sort_order: 10,
-    });
+    })
   const { error: conversionError } = await supabase
     .from("product_unit_conversions")
-    .upsert(rows, { onConflict: "product_id,unit_id" });
-  if (conversionError) throw conversionError;
-  const desiredIds = rows.map((row) => row.unit_id);
+    .upsert(rows, { onConflict: "product_id,unit_id" })
+  if (conversionError) throw conversionError
+  const desiredIds = rows.map((row) => row.unit_id)
   const { data: existing, error: readError } = await supabase
     .from("product_unit_conversions")
     .select("unit_id")
     .eq("product_id", productId)
     .is("deleted_at", null)
-    .eq("is_active", true);
-  if (readError) throw readError;
-  const managedIds = new Set([baseUnitId, previousBaseUnitId, box?.id, pack?.id].filter(Boolean).map(String));
-  const baseChanged = Boolean(previousBaseUnitId && previousBaseUnitId !== baseUnitId);
-  const staleIds = (existing ?? []).map((row) => String(row.unit_id)).filter((id) => (baseChanged || managedIds.has(id)) && !desiredIds.includes(id));
+    .eq("is_active", true)
+  if (readError) throw readError
+  const managedIds = new Set(
+    [baseUnitId, previousBaseUnitId, box?.id, pack?.id].filter(Boolean).map(String),
+  )
+  const baseChanged = Boolean(previousBaseUnitId && previousBaseUnitId !== baseUnitId)
+  const staleIds = (existing ?? [])
+    .map((row) => String(row.unit_id))
+    .filter((id) => (baseChanged || managedIds.has(id)) && !desiredIds.includes(id))
   if (staleIds.length) {
-    const { error: staleError } = await supabase.from("product_unit_conversions")
+    const { error: staleError } = await supabase
+      .from("product_unit_conversions")
       .update({ is_active: false, is_default: false })
-      .eq("product_id", productId).in("unit_id", staleIds);
-    if (staleError) throw staleError;
+      .eq("product_id", productId)
+      .in("unit_id", staleIds)
+    if (staleError) throw staleError
   }
 }
 
@@ -828,26 +807,28 @@ export async function saveProduct(input: Product): Promise<Product> {
     ...input,
     code: input.code.trim(),
     name: input.name.trim(),
-  });
-  if (!next.code || !next.name || !next.unit)
-    throw new Error("品項代碼、名稱與單位不可空白");
-  if (next.referenceCost < 0) throw new Error("參考成本不可小於 0");
-  if (next.stockDeductionPerMeal != null && (!Number.isFinite(next.stockDeductionPerMeal) || next.stockDeductionPerMeal < 0)) throw new Error("每餐扣庫量須為非負數");
-  for (const value of [
-    next.unitsPerBox,
-    next.unitsPerPack,
-    next.unitsPerServing,
-  ])
-    if (value != null && value < 0) throw new Error("換算數值不可小於 0");
+  })
+  if (!next.code || !next.name || !next.unit) throw new Error("品項代碼、名稱與單位不可空白")
+  if (next.referenceCost < 0) throw new Error("參考成本不可小於 0")
+  if (
+    next.stockDeductionPerMeal != null &&
+    (!Number.isFinite(next.stockDeductionPerMeal) || next.stockDeductionPerMeal < 0)
+  )
+    throw new Error("每餐扣庫量須為非負數")
+  for (const value of [next.unitsPerBox, next.unitsPerPack, next.unitsPerServing])
+    if (value != null && value < 0) throw new Error("換算數值不可小於 0")
   if (supabaseConfigured && supabase) {
-    const baseUnitId = await resolveUnitId(next);
-    if (!baseUnitId) throw new Error(`找不到基礎單位「${next.unit}」`);
-    let previousBaseUnitId: string | undefined;
+    const baseUnitId = await resolveUnitId(next)
+    if (!baseUnitId) throw new Error(`找不到基礎單位「${next.unit}」`)
+    let previousBaseUnitId: string | undefined
     if (isUuid(next.id)) {
-      const { data: previous, error: previousError } = await supabase.from("products")
-        .select("base_unit_id").eq("id", next.id).single();
-      if (previousError) throw previousError;
-      previousBaseUnitId = previous?.base_unit_id ? String(previous.base_unit_id) : undefined;
+      const { data: previous, error: previousError } = await supabase
+        .from("products")
+        .select("base_unit_id")
+        .eq("id", next.id)
+        .single()
+      if (previousError) throw previousError
+      previousBaseUnitId = previous?.base_unit_id ? String(previous.base_unit_id) : undefined
     }
     const payload = {
       code: next.code,
@@ -861,53 +842,44 @@ export async function saveProduct(input: Product): Promise<Product> {
       reference_cost: next.referenceCost,
       stock_deduction_per_meal: next.stockDeductionPerMeal ?? null,
       is_active: next.active,
-    };
+    }
     const result = isUuid(next.id)
-      ? await supabase
-          .from("products")
-          .update(payload)
-          .eq("id", next.id)
-          .select("id")
-          .single()
-      : await supabase.from("products").insert(payload).select("id").single();
-    if (result.error) throw result.error;
-    await syncProductUnitConversions(String(result.data.id), next, baseUnitId, previousBaseUnitId);
-    const list = await getProducts(true);
-    const saved = list.find((p) => p.id === String(result.data.id));
-    if (!saved) throw new Error("品項已儲存，但無法重新載入");
-    return saved;
+      ? await supabase.from("products").update(payload).eq("id", next.id).select("id").single()
+      : await supabase.from("products").insert(payload).select("id").single()
+    if (result.error) throw result.error
+    await syncProductUnitConversions(String(result.data.id), next, baseUnitId, previousBaseUnitId)
+    const list = await getProducts(true)
+    const saved = list.find((p) => p.id === String(result.data.id))
+    if (!saved) throw new Error("品項已儲存，但無法重新載入")
+    return saved
   }
-  const products = (await getProducts(true)).filter((p) => p.id !== next.id);
-  products.push(next);
-  writeJSON(PRODUCTS_KEY, products, EVENT);
-  return next;
+  const products = (await getProducts(true)).filter((p) => p.id !== next.id)
+  products.push(next)
+  writeJSON(PRODUCTS_KEY, products, EVENT)
+  return next
 }
 
-export async function deleteStore(
-  id: string,
-): Promise<"deleted" | "deactivated"> {
+export async function deleteStore(id: string): Promise<"deleted" | "deactivated"> {
   if (supabaseConfigured && supabase) {
-    const { error } = await supabase.from("stores").delete().eq("id", id);
-    if (error) throw new Error(`門市無法永久刪除：${error.message}`);
-    return "deleted";
+    const { error } = await supabase.from("stores").delete().eq("id", id)
+    if (error) throw new Error(`門市無法永久刪除：${error.message}`)
+    return "deleted"
   }
-  const stores = readJSON<Store[]>(STORES_KEY, DEFAULT_STORES);
-  const next = stores.filter((s) => s.id !== id);
-  writeJSON(STORES_KEY, next, EVENT);
-  return "deleted";
+  const stores = readJSON<Store[]>(STORES_KEY, DEFAULT_STORES)
+  const next = stores.filter((s) => s.id !== id)
+  writeJSON(STORES_KEY, next, EVENT)
+  return "deleted"
 }
 
-export async function deleteProduct(
-  id: string,
-): Promise<"deleted" | "deactivated"> {
+export async function deleteProduct(id: string): Promise<"deleted" | "deactivated"> {
   if (supabaseConfigured && supabase) {
-    const { error } = await supabase.from("products").delete().eq("id", id);
-    if (error) throw new Error(`品項無法永久刪除：${error.message}`);
-    return "deleted";
+    const { error } = await supabase.from("products").delete().eq("id", id)
+    if (error) throw new Error(`品項無法永久刪除：${error.message}`)
+    return "deleted"
   }
-  const products = (await getProducts(true)).filter((p) => p.id !== id);
-  writeJSON(PRODUCTS_KEY, products, EVENT);
-  return "deleted";
+  const products = (await getProducts(true)).filter((p) => p.id !== id)
+  writeJSON(PRODUCTS_KEY, products, EVENT)
+  return "deleted"
 }
 
 export function newProduct(): Product {
@@ -920,10 +892,10 @@ export function newProduct(): Product {
     unit: "份",
     referenceCost: 0,
     active: true,
-  };
+  }
 }
 export function getUnitLabel(unitId: string, settings: SystemSettings): string {
-  return settings.unitDefinitions.find((u) => u.id === unitId)?.name ?? unitId;
+  return settings.unitDefinitions.find((u) => u.id === unitId)?.name ?? unitId
 }
 
 export function getProductPurchaseUnits(
@@ -943,106 +915,80 @@ export function getProductPurchaseUnits(
         (a, b) =>
           Number(Boolean(b.isDefault)) - Number(Boolean(a.isDefault)) ||
           a.label.localeCompare(b.label, "zh-TW"),
-      );
+      )
   }
-  const result: ProductPurchaseUnit[] = [];
+  const result: ProductPurchaseUnit[] = []
   const byName = (name: string) =>
-    settings.unitDefinitions.find((u) => u.name === name || u.id === name);
-  const base = byName(product.unit);
-  if (base)
-    result.push({ unitId: base.id, label: base.name, factorToCostUnit: 1 });
-  const box = settings.unitDefinitions.find(
-    (u) => u.name === "箱" || u.id === "box",
-  );
-  const pack = settings.unitDefinitions.find(
-    (u) => u.name === "包" || u.id === "pack",
-  );
+    settings.unitDefinitions.find((u) => u.name === name || u.id === name)
+  const base = byName(product.unit)
+  if (base) result.push({ unitId: base.id, label: base.name, factorToCostUnit: 1 })
+  const box = settings.unitDefinitions.find((u) => u.name === "箱" || u.id === "box")
+  const pack = settings.unitDefinitions.find((u) => u.name === "包" || u.id === "pack")
   const unitsPerBox = n(product.unitsPerBox) ?? 0,
     unitsPerPack = n(product.unitsPerPack) ?? 0,
-    portion = n(product.unitsPerServing) ?? 0;
+    portion = n(product.unitsPerServing) ?? 0
   if (portion > 0) {
     if (pack && unitsPerPack > 0)
       result.push({
         unitId: pack.id,
         label: pack.name,
         factorToCostUnit: unitsPerPack / portion,
-      });
+      })
     if (box && unitsPerBox > 0 && unitsPerPack > 0)
       result.push({
         unitId: box.id,
         label: box.name,
         factorToCostUnit: (unitsPerBox * unitsPerPack) / portion,
-      });
+      })
   } else {
     if (pack && unitsPerPack > 0)
       result.push({
         unitId: pack.id,
         label: pack.name,
         factorToCostUnit: unitsPerPack,
-      });
+      })
     if (box && unitsPerBox > 0 && unitsPerPack > 0)
       result.push({
         unitId: box.id,
         label: box.name,
         factorToCostUnit: unitsPerBox * unitsPerPack,
-      });
+      })
   }
-  return result.filter(
-    (v, i, a) => a.findIndex((x) => x.unitId === v.unitId) === i,
-  );
+  return result.filter((v, i, a) => a.findIndex((x) => x.unitId === v.unitId) === i)
 }
 
-export function defaultProductPurchaseUnitId(
-  product: Product,
-  settings: SystemSettings,
-): string {
-  const units = getProductPurchaseUnits(product, settings);
+export function defaultProductPurchaseUnitId(product: Product, settings: SystemSettings): string {
+  const units = getProductPurchaseUnits(product, settings)
   return (
     product.defaultPurchaseUnitId ??
     units.find((u) => u.label === "箱")?.unitId ??
     units[0]?.unitId ??
     product.costUnitId ??
     ""
-  );
+  )
 }
 
 export function subscribeSettings(callback: () => void): () => void {
   if (supabaseConfigured && supabase) {
-    const client = supabase;
-    const channelName = `settings-watch-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const client = supabase
+    const channelName = `settings-watch-${Date.now()}-${Math.random().toString(36).slice(2)}`
     const channel = client
       .channel(channelName)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "app_settings" },
-        callback,
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "stores" },
-        callback,
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "products" },
-        callback,
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "units" },
-        callback,
-      )
-      .subscribe();
+      .on("postgres_changes", { event: "*", schema: "public", table: "app_settings" }, callback)
+      .on("postgres_changes", { event: "*", schema: "public", table: "stores" }, callback)
+      .on("postgres_changes", { event: "*", schema: "public", table: "products" }, callback)
+      .on("postgres_changes", { event: "*", schema: "public", table: "units" }, callback)
+      .subscribe()
     return () => {
-      void client.removeChannel(channel);
-    };
+      void client.removeChannel(channel)
+    }
   }
   const a = subscribeStorage(SETTINGS_KEY, EVENT, callback),
     b = subscribeStorage(STORES_KEY, EVENT, callback),
-    c = subscribeStorage(PRODUCTS_KEY, EVENT, callback);
+    c = subscribeStorage(PRODUCTS_KEY, EVENT, callback)
   return () => {
-    a();
-    b();
-    c();
-  };
+    a()
+    b()
+    c()
+  }
 }

@@ -25,7 +25,10 @@ export function applyMotionSettings(motion: MotionSettings) {
   root.style.setProperty("--motion-glow", String(motion.greenGlow))
   root.style.setProperty("--motion-tail", String(Math.max(0.015, Math.min(0.2, motion.greenTail))))
   root.style.setProperty("--motion-replay-cooldown", String(Math.max(0, motion.replayCooldownMs)))
-  root.style.setProperty("--motion-view-threshold", String(Math.max(.05, Math.min(.95, motion.viewportThreshold))))
+  root.style.setProperty(
+    "--motion-view-threshold",
+    String(Math.max(0.05, Math.min(0.95, motion.viewportThreshold))),
+  )
   root.style.setProperty("--press-scale", motion.pressScale ? "0.975" : "1")
   root.dataset.pageFade = motion.pageFade ? "on" : "off"
   root.dataset.countUp = motion.countUp ? "on" : "off"

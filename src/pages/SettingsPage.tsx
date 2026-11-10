@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Play, Plus, RotateCcw, ShieldCheck, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react"
+import { Play, Plus, RotateCcw, ShieldCheck, Trash2 } from "lucide-react"
 import {
   Field,
   PageHead,
@@ -8,8 +8,8 @@ import {
   SecondaryButton,
   Tabs,
   inputClass,
-} from "../components/ui";
-import { useSystemNoticeState } from "../lib/systemNotice";
+} from "../components/ui"
+import { useSystemNoticeState } from "../lib/systemNotice"
 import {
   deleteProduct,
   deleteStore,
@@ -20,25 +20,21 @@ import {
   saveProduct,
   saveSettings,
   saveStore,
-} from "../data/settings";
+} from "../data/settings"
 import {
   deleteAccount,
   getAccounts,
   createUser,
   saveAccount,
   type AccountAdminRow,
-} from "../data/admin";
-import { getEmployees } from "../data/employees";
-import {
-  deleteSupplier,
-  getAllSuppliers,
-  saveSupplier,
-} from "../data/purchases";
-import { applyMotionSettings } from "../lib/motion";
-import { applyTypographySettings, FONT_PRESETS } from "../lib/typography";
-import { useModulePermissions } from "../context/PermissionContext";
-import ExportDataPanel from "../components/ExportDataPanel";
-import MenuSettingsPanel from "../components/MenuSettingsPanel";
+} from "../data/admin"
+import { getEmployees } from "../data/employees"
+import { deleteSupplier, getAllSuppliers, saveSupplier } from "../data/purchases"
+import { applyMotionSettings } from "../lib/motion"
+import { applyTypographySettings, FONT_PRESETS } from "../lib/typography"
+import { useModulePermissions } from "../context/PermissionContext"
+import ExportDataPanel from "../components/ExportDataPanel"
+import MenuSettingsPanel from "../components/MenuSettingsPanel"
 import {
   DEFAULT_SETTINGS,
   PRODUCT_CATEGORY_LABELS,
@@ -62,8 +58,8 @@ import {
   type UnitDefinition,
   type UnitDimension,
   type UserRole,
-} from "../types/domain";
-import defaultBrandLogo from "../assets/sixstar-chicken.png";
+} from "../types/domain"
+import defaultBrandLogo from "../assets/sixstar-chicken.png"
 
 const permissionModules: Array<[PermissionModule, string]> = [
   ["dashboard", "總覽"],
@@ -78,19 +74,15 @@ const permissionModules: Array<[PermissionModule, string]> = [
   ["settings", "系統設定"],
   ["menu", "菜單品項"],
   ["accounts", "帳號管理"],
-];
+]
 const permissionActions: Array<[PermissionAction, string]> = [
   ["view", "查看"],
   ["create", "新增"],
   ["update", "修改"],
   ["delete", "刪除"],
   ["export", "匯出"],
-];
-const editableRoles: Array<Exclude<UserRole, "super_admin">> = [
-  "employee",
-  "manager",
-  "admin",
-];
+]
+const editableRoles: Array<Exclude<UserRole, "super_admin">> = ["employee", "manager", "admin"]
 const kpiOptions: Array<[KpiId, string]> = [
   ["revenue", "收入"],
   ["totalExpenses", "總支出"],
@@ -103,7 +95,7 @@ const kpiOptions: Array<[KpiId, string]> = [
   ["variableCost", "變動成本"],
   ["wasteAmount", "報廢金額"],
   ["wasteQuantity", "報廢數量"],
-];
+]
 const moduleLabels: Record<string, string> = {
   business: "營業紀錄",
   purchases: "進貨管理",
@@ -112,7 +104,7 @@ const moduleLabels: Record<string, string> = {
   variableCosts: "變動成本",
   people: "員工管理",
   schedule: "排班管理",
-};
+}
 function presetMotion(preset: MotionSettings["preset"]): MotionSettings {
   if (preset === "minimal")
     return {
@@ -139,7 +131,7 @@ function presetMotion(preset: MotionSettings["preset"]): MotionSettings {
       greenSpacing: 0.5,
       replayCooldownMs: 450,
       viewportThreshold: 0.45,
-    };
+    }
   if (preset === "standard")
     return {
       ...DEFAULT_SETTINGS.motion,
@@ -165,10 +157,9 @@ function presetMotion(preset: MotionSettings["preset"]): MotionSettings {
       greenSpacing: 0.5,
       replayCooldownMs: 360,
       viewportThreshold: 0.38,
-    };
-  if (preset === "premium")
-    return { ...DEFAULT_SETTINGS.motion, preset: "premium" };
-  return { ...DEFAULT_SETTINGS.motion, preset: "custom" };
+    }
+  if (preset === "premium") return { ...DEFAULT_SETTINGS.motion, preset: "premium" }
+  return { ...DEFAULT_SETTINGS.motion, preset: "custom" }
 }
 
 export default function SettingsPage({
@@ -176,232 +167,330 @@ export default function SettingsPage({
   brandLogo,
   onBrandLogoChange,
 }: {
-  userRole: UserRole;
-  brandLogo: string;
-  onBrandLogoChange: (src: string) => void;
+  userRole: UserRole
+  brandLogo: string
+  onBrandLogoChange: (src: string) => void
 }) {
-  const managementPermissions = useModulePermissions("settings");
-  const menuPermissions = useModulePermissions("menu");
-  const accountsPermissions = useModulePermissions("accounts");
-  const businessPermissions = useModulePermissions("business");
-  const purchasePermissions = useModulePermissions("purchases");
-  const wastePermissions = useModulePermissions("waste");
-  const fixedCostPermissions = useModulePermissions("fixedCosts");
-  const variableCostPermissions = useModulePermissions("variableCosts");
-  const peoplePermissions = useModulePermissions("people");
-  const schedulePermissions = useModulePermissions("schedule");
-  const hasExportAccess = [businessPermissions, purchasePermissions, wastePermissions, fixedCostPermissions, variableCostPermissions, peoplePermissions, schedulePermissions].some((permission) => permission.view && permission.export);
+  const managementPermissions = useModulePermissions("settings")
+  const menuPermissions = useModulePermissions("menu")
+  const accountsPermissions = useModulePermissions("accounts")
+  const businessPermissions = useModulePermissions("business")
+  const purchasePermissions = useModulePermissions("purchases")
+  const wastePermissions = useModulePermissions("waste")
+  const fixedCostPermissions = useModulePermissions("fixedCosts")
+  const variableCostPermissions = useModulePermissions("variableCosts")
+  const peoplePermissions = useModulePermissions("people")
+  const schedulePermissions = useModulePermissions("schedule")
+  const hasExportAccess = [
+    businessPermissions,
+    purchasePermissions,
+    wastePermissions,
+    fixedCostPermissions,
+    variableCostPermissions,
+    peoplePermissions,
+    schedulePermissions,
+  ].some((permission) => permission.view && permission.export)
   const [tab, setTab] = useState(
-    userRole === "super_admin" ? "appearance" : managementPermissions.view ? "dashboard" : menuPermissions.view ? "menu" : accountsPermissions.view ? "accounts" : "export",
-  );
-  const [settings, setSettings] = useState<SystemSettings>(DEFAULT_SETTINGS);
+    userRole === "super_admin"
+      ? "appearance"
+      : managementPermissions.view
+        ? "dashboard"
+        : menuPermissions.view
+          ? "menu"
+          : accountsPermissions.view
+            ? "accounts"
+            : "export",
+  )
+  const [settings, setSettings] = useState<SystemSettings>(DEFAULT_SETTINGS)
   const [savedSignatures, setSavedSignatures] = useState({
     settings: "",
     stores: "",
     suppliers: "",
     accounts: "",
-  });
-  const [stores, setStores] = useState<Store[]>([]);
-  const [products, setProducts] = useState<Product[]>([]);
-  const [persistedProducts, setPersistedProducts] = useState<Product[]>([]);
-  const [savingProducts, setSavingProducts] = useState(false);
-  const [savingChanges, setSavingChanges] = useState(false);
-  const [productSearch, setProductSearch] = useState("");
-  const [unitSearch, setUnitSearch] = useState("");
-  const [message, setMessage] = useSystemNoticeState();
-  const [inviteEmail, setInviteEmail] = useState("");
-  const [initialPassword, setInitialPassword] = useState("");
-  const [inviteRole, setInviteRole] = useState<UserRole>("manager");
-  const [inviteStoreIds, setInviteStoreIds] = useState<string[]>([]);
-  const [, setInviteMessage] = useSystemNoticeState();
-  const [accounts, setAccounts] = useState<AccountAdminRow[]>([]);
-  const [employees, setEmployees] = useState<Employee[]>([]);
-  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
-  const [permissionRole, setPermissionRole] =
-    useState<Exclude<UserRole, "super_admin">>("manager");
+  })
+  const [stores, setStores] = useState<Store[]>([])
+  const [products, setProducts] = useState<Product[]>([])
+  const [persistedProducts, setPersistedProducts] = useState<Product[]>([])
+  const [savingProducts, setSavingProducts] = useState(false)
+  const [savingChanges, setSavingChanges] = useState(false)
+  const [productSearch, setProductSearch] = useState("")
+  const [unitSearch, setUnitSearch] = useState("")
+  const [message, setMessage] = useSystemNoticeState()
+  const [inviteEmail, setInviteEmail] = useState("")
+  const [initialPassword, setInitialPassword] = useState("")
+  const [inviteRole, setInviteRole] = useState<UserRole>("manager")
+  const [inviteStoreIds, setInviteStoreIds] = useState<string[]>([])
+  const [, setInviteMessage] = useSystemNoticeState()
+  const [accounts, setAccounts] = useState<AccountAdminRow[]>([])
+  const [employees, setEmployees] = useState<Employee[]>([])
+  const [suppliers, setSuppliers] = useState<Supplier[]>([])
+  const [permissionRole, setPermissionRole] = useState<Exclude<UserRole, "super_admin">>("manager")
 
   const load = async () => {
-    const loadedSettings = await getSettings();
-    const loadedStores = await getStores(true);
-    setSettings(loadedSettings);
-    setStores(loadedStores);
-    setSavedSignatures((current) => ({ ...current, settings: JSON.stringify(loadedSettings), stores: JSON.stringify(loadedStores) }));
-    setEmployees(await getEmployees());
+    const loadedSettings = await getSettings()
+    const loadedStores = await getStores(true)
+    setSettings(loadedSettings)
+    setStores(loadedStores)
+    setSavedSignatures((current) => ({
+      ...current,
+      settings: JSON.stringify(loadedSettings),
+      stores: JSON.stringify(loadedStores),
+    }))
+    setEmployees(await getEmployees())
     if (managementPermissions.view) {
-      const loadedProducts = await getProducts(true);
-      const loadedSuppliers = await getAllSuppliers();
-      setProducts(loadedProducts);
-      setPersistedProducts(loadedProducts);
-      setSuppliers(loadedSuppliers);
-      setSavedSignatures((current) => ({ ...current, suppliers: JSON.stringify(loadedSuppliers) }));
+      const loadedProducts = await getProducts(true)
+      const loadedSuppliers = await getAllSuppliers()
+      setProducts(loadedProducts)
+      setPersistedProducts(loadedProducts)
+      setSuppliers(loadedSuppliers)
+      setSavedSignatures((current) => ({ ...current, suppliers: JSON.stringify(loadedSuppliers) }))
     }
     if (accountsPermissions.view) {
       try {
         const loadedAccounts = (await getAccounts()).filter(
           (account) => account.role !== "super_admin",
-        );
-        setAccounts(loadedAccounts);
-        setSavedSignatures((current) => ({ ...current, accounts: JSON.stringify(loadedAccounts) }));
+        )
+        setAccounts(loadedAccounts)
+        setSavedSignatures((current) => ({ ...current, accounts: JSON.stringify(loadedAccounts) }))
       } catch {
-        setAccounts([]);
+        setAccounts([])
       }
     }
-  };
+  }
   useEffect(() => {
-    void load();
-  }, []);
+    void load()
+  }, [])
   useEffect(() => {
-    applyMotionSettings(settings.motion);
-    applyTypographySettings(settings.typography);
-  }, [settings.motion, settings.typography]);
+    applyMotionSettings(settings.motion)
+    applyTypographySettings(settings.typography)
+  }, [settings.motion, settings.typography])
 
   const activeUnits = useMemo(
     () =>
       settings.unitDefinitions
         .filter((u) => u.active)
-        .sort(
-          (a, b) =>
-            a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, "zh-TW"),
-        ),
+        .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, "zh-TW")),
     [settings.unitDefinitions],
-  );
+  )
 
-  const settingsDirty = Boolean(savedSignatures.settings) && JSON.stringify(settings) !== savedSignatures.settings;
-  const storesDirty = Boolean(savedSignatures.stores) && JSON.stringify(stores) !== savedSignatures.stores;
-  const suppliersDirty = Boolean(savedSignatures.suppliers) && JSON.stringify(suppliers) !== savedSignatures.suppliers;
-  const accountsDirty = Boolean(savedSignatures.accounts) && JSON.stringify(accounts) !== savedSignatures.accounts;
-  const savedProducts = persistedProducts;
-  const changedProducts = products.filter((product) =>
-    product.id.startsWith("product_") ||
-    JSON.stringify(product) !== JSON.stringify(savedProducts.find((saved) => saved.id === product.id)),
-  );
+  const settingsDirty =
+    Boolean(savedSignatures.settings) && JSON.stringify(settings) !== savedSignatures.settings
+  const storesDirty =
+    Boolean(savedSignatures.stores) && JSON.stringify(stores) !== savedSignatures.stores
+  const suppliersDirty =
+    Boolean(savedSignatures.suppliers) && JSON.stringify(suppliers) !== savedSignatures.suppliers
+  const accountsDirty =
+    Boolean(savedSignatures.accounts) && JSON.stringify(accounts) !== savedSignatures.accounts
+  const savedProducts = persistedProducts
+  const changedProducts = products.filter(
+    (product) =>
+      product.id.startsWith("product_") ||
+      JSON.stringify(product) !==
+        JSON.stringify(savedProducts.find((saved) => saved.id === product.id)),
+  )
   useEffect(() => {
-    if (!changedProducts.length && !settingsDirty && !storesDirty && !suppliersDirty && !accountsDirty) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [changedProducts.length, settingsDirty, storesDirty, suppliersDirty, accountsDirty]);
+    if (
+      !changedProducts.length &&
+      !settingsDirty &&
+      !storesDirty &&
+      !suppliersDirty &&
+      !accountsDirty
+    )
+      return
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ""
+    }
+    window.addEventListener("beforeunload", warn)
+    return () => window.removeEventListener("beforeunload", warn)
+  }, [changedProducts.length, settingsDirty, storesDirty, suppliersDirty, accountsDirty])
   const saveProductChanges = async () => {
-    if (savingProducts || !changedProducts.length) return;
-    const codes = products.map((product) => product.code.trim().toLowerCase()).filter(Boolean);
+    if (savingProducts || !changedProducts.length) return
+    const codes = products.map((product) => product.code.trim().toLowerCase()).filter(Boolean)
     if (codes.length !== new Set(codes).size) {
-      setMessage("品項代碼重複，請先修改後再儲存");
-      return;
+      setMessage("品項代碼重複，請先修改後再儲存")
+      return
     }
     const unitChanges = changedProducts.filter((product) => {
-      const previous = savedProducts.find((saved) => saved.id === product.id);
-      return previous && previous.unit !== product.unit;
-    });
-    if (unitChanges.length && !window.confirm(`即將更改 ${unitChanges.length} 筆品項的成本單位。原有換算將依目前欄位重建，請確認參考成本及包裝換算數字已填妥。確定儲存？`)) return;
-    setSavingProducts(true);
-    let savedCount = 0;
-    const errors: string[] = [];
-    const nextProducts = [...products];
-    const nextBaseline = [...savedProducts];
+      const previous = savedProducts.find((saved) => saved.id === product.id)
+      return previous && previous.unit !== product.unit
+    })
+    if (
+      unitChanges.length &&
+      !window.confirm(
+        `即將更改 ${unitChanges.length} 筆品項的成本單位。原有換算將依目前欄位重建，請確認參考成本及包裝換算數字已填妥。確定儲存？`,
+      )
+    )
+      return
+    setSavingProducts(true)
+    let savedCount = 0
+    const errors: string[] = []
+    const nextProducts = [...products]
+    const nextBaseline = [...savedProducts]
     for (const product of changedProducts) {
       if (!product.code.trim() || !product.name.trim()) {
-        errors.push(`${product.code || "新項目"}：請填寫代碼與名稱`);
-        continue;
+        errors.push(`${product.code || "新項目"}：請填寫代碼與名稱`)
+        continue
       }
       try {
-        const saved = await saveProduct(product);
-        const rowIndex = nextProducts.findIndex((item) => item.id === product.id);
-        if (rowIndex >= 0) nextProducts[rowIndex] = saved;
-        const oldIndex = nextBaseline.findIndex((item) => item.id === product.id);
-        if (oldIndex >= 0) nextBaseline[oldIndex] = saved;
-        else nextBaseline.push(saved);
-        savedCount += 1;
+        const saved = await saveProduct(product)
+        const rowIndex = nextProducts.findIndex((item) => item.id === product.id)
+        if (rowIndex >= 0) nextProducts[rowIndex] = saved
+        const oldIndex = nextBaseline.findIndex((item) => item.id === product.id)
+        if (oldIndex >= 0) nextBaseline[oldIndex] = saved
+        else nextBaseline.push(saved)
+        savedCount += 1
       } catch (error) {
-        errors.push(`${product.code || product.name}：${error instanceof Error ? error.message : "儲存失敗"}`);
+        errors.push(
+          `${product.code || product.name}：${error instanceof Error ? error.message : "儲存失敗"}`,
+        )
       }
     }
-    setPersistedProducts(nextBaseline);
-    setProducts(nextProducts);
-    setSavingProducts(false);
-    setMessage(errors.length ? `已儲存 ${savedCount} 筆；${errors.length} 筆未成功，內容仍保留，可修正後再按儲存：\n${errors.join("\n")}` : `已儲存 ${savedCount} 筆品項變更`);
-  };
+    setPersistedProducts(nextBaseline)
+    setProducts(nextProducts)
+    setSavingProducts(false)
+    setMessage(
+      errors.length
+        ? `已儲存 ${savedCount} 筆；${errors.length} 筆未成功，內容仍保留，可修正後再按儲存：\n${errors.join("\n")}`
+        : `已儲存 ${savedCount} 筆品項變更`,
+    )
+  }
   const saveCurrentTab = async () => {
-    if (savingChanges) return;
-    setSavingChanges(true);
+    if (savingChanges) return
+    setSavingChanges(true)
     try {
-      if (["appearance", "dashboard", "finance", "accounts", "products"].includes(tab) && settingsDirty) {
-        if (!managementPermissions.update) throw new Error("沒有儲存系統設定的權限");
-        const saved = await saveSettings(settings);
-        setSavedSignatures((current) => ({ ...current, settings: JSON.stringify(saved) }));
-        setSettings(saved);
+      if (
+        ["appearance", "dashboard", "finance", "accounts", "products"].includes(tab) &&
+        settingsDirty
+      ) {
+        if (!managementPermissions.update) throw new Error("沒有儲存系統設定的權限")
+        const saved = await saveSettings(settings)
+        setSavedSignatures((current) => ({ ...current, settings: JSON.stringify(saved) }))
+        setSettings(saved)
       }
       if (tab === "stores" && storesDirty) {
-        if (stores.some((store) => !store.code.trim() || !store.name.trim())) throw new Error("門市代碼與名稱不可空白");
-        const previous = JSON.parse(savedSignatures.stores) as Store[];
-        const saved: Store[] = [];
+        if (stores.some((store) => !store.code.trim() || !store.name.trim()))
+          throw new Error("門市代碼與名稱不可空白")
+        const previous = JSON.parse(savedSignatures.stores) as Store[]
+        const saved: Store[] = []
         for (const store of stores) {
-          const old = previous.find((item) => item.id === store.id);
-          if (!old && !managementPermissions.create) throw new Error("沒有新增門市的權限");
-          if (old && JSON.stringify(old) !== JSON.stringify(store) && !managementPermissions.update) throw new Error("沒有修改門市的權限");
-          const result = JSON.stringify(old) === JSON.stringify(store) ? store : await saveStore(store);
-          saved.push(result);
-          if (result.id !== store.id) setStores((current) => current.map((item) => item.id === store.id ? result : item));
-          setSavedSignatures((current) => ({ ...current, stores: JSON.stringify([...saved, ...previous.filter((item) => !saved.some((entry) => entry.id === item.id))]) }));
+          const old = previous.find((item) => item.id === store.id)
+          if (!old && !managementPermissions.create) throw new Error("沒有新增門市的權限")
+          if (old && JSON.stringify(old) !== JSON.stringify(store) && !managementPermissions.update)
+            throw new Error("沒有修改門市的權限")
+          const result =
+            JSON.stringify(old) === JSON.stringify(store) ? store : await saveStore(store)
+          saved.push(result)
+          if (result.id !== store.id)
+            setStores((current) => current.map((item) => (item.id === store.id ? result : item)))
+          setSavedSignatures((current) => ({
+            ...current,
+            stores: JSON.stringify([
+              ...saved,
+              ...previous.filter((item) => !saved.some((entry) => entry.id === item.id)),
+            ]),
+          }))
         }
-        setSavedSignatures((current) => ({ ...current, stores: JSON.stringify(saved) }));
-        setStores(saved);
+        setSavedSignatures((current) => ({ ...current, stores: JSON.stringify(saved) }))
+        setStores(saved)
       }
       if (tab === "finance" && suppliersDirty) {
-        if (suppliers.some((supplier) => !supplier.name.trim() || !supplier.category)) throw new Error("請填寫每筆供應商名稱與分類");
-        const previous = JSON.parse(savedSignatures.suppliers) as Supplier[];
-        const saved: Supplier[] = [];
+        if (suppliers.some((supplier) => !supplier.name.trim() || !supplier.category))
+          throw new Error("請填寫每筆供應商名稱與分類")
+        const previous = JSON.parse(savedSignatures.suppliers) as Supplier[]
+        const saved: Supplier[] = []
         for (const supplier of suppliers) {
-          const old = previous.find((item) => item.id === supplier.id);
-          if (!old && !managementPermissions.create) throw new Error("沒有新增供應商的權限");
-          if (old && JSON.stringify(old) !== JSON.stringify(supplier) && !managementPermissions.update) throw new Error("沒有修改供應商的權限");
-          const result = JSON.stringify(old) === JSON.stringify(supplier) ? supplier : await saveSupplier(supplier);
-          saved.push(result);
-          if (result.id !== supplier.id) setSuppliers((current) => current.map((item) => item.id === supplier.id ? result : item));
-          setSavedSignatures((current) => ({ ...current, suppliers: JSON.stringify([...saved, ...previous.filter((item) => !saved.some((entry) => entry.id === item.id))]) }));
+          const old = previous.find((item) => item.id === supplier.id)
+          if (!old && !managementPermissions.create) throw new Error("沒有新增供應商的權限")
+          if (
+            old &&
+            JSON.stringify(old) !== JSON.stringify(supplier) &&
+            !managementPermissions.update
+          )
+            throw new Error("沒有修改供應商的權限")
+          const result =
+            JSON.stringify(old) === JSON.stringify(supplier)
+              ? supplier
+              : await saveSupplier(supplier)
+          saved.push(result)
+          if (result.id !== supplier.id)
+            setSuppliers((current) =>
+              current.map((item) => (item.id === supplier.id ? result : item)),
+            )
+          setSavedSignatures((current) => ({
+            ...current,
+            suppliers: JSON.stringify([
+              ...saved,
+              ...previous.filter((item) => !saved.some((entry) => entry.id === item.id)),
+            ]),
+          }))
         }
-        setSavedSignatures((current) => ({ ...current, suppliers: JSON.stringify(saved) }));
-        setSuppliers(saved);
+        setSavedSignatures((current) => ({ ...current, suppliers: JSON.stringify(saved) }))
+        setSuppliers(saved)
       }
       if (tab === "accounts" && accountsDirty) {
-        if (!accountsPermissions.update) throw new Error("沒有修改帳號的權限");
-        const previous = JSON.parse(savedSignatures.accounts) as AccountAdminRow[];
-        for (const account of accounts) if (JSON.stringify(previous.find((item) => item.id === account.id)) !== JSON.stringify(account)) await saveAccount(account);
-        setSavedSignatures((current) => ({ ...current, accounts: JSON.stringify(accounts) }));
+        if (!accountsPermissions.update) throw new Error("沒有修改帳號的權限")
+        const previous = JSON.parse(savedSignatures.accounts) as AccountAdminRow[]
+        for (const account of accounts)
+          if (
+            JSON.stringify(previous.find((item) => item.id === account.id)) !==
+            JSON.stringify(account)
+          )
+            await saveAccount(account)
+        setSavedSignatures((current) => ({ ...current, accounts: JSON.stringify(accounts) }))
       }
-      setMessage("變更已儲存");
+      setMessage("變更已儲存")
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "儲存失敗，未完成的變更仍保留");
-    } finally { setSavingChanges(false); }
-  };
+      setMessage(error instanceof Error ? error.message : "儲存失敗，未完成的變更仍保留")
+    } finally {
+      setSavingChanges(false)
+    }
+  }
   const updateStore = (id: string, patch: Partial<Store>) =>
-    setStores((c) => c.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+    setStores((c) => c.map((s) => (s.id === id ? { ...s, ...patch } : s)))
   const updateProduct = (id: string, patch: Partial<Product>) =>
-    setProducts((c) => c.map((p) => (p.id === id ? { ...p, ...patch, ...(patch.unit && patch.unit !== p.unit ? { costUnitId: undefined } : {}) } : p)));
+    setProducts((c) =>
+      c.map((p) =>
+        p.id === id
+          ? {
+              ...p,
+              ...patch,
+              ...(patch.unit && patch.unit !== p.unit ? { costUnitId: undefined } : {}),
+            }
+          : p,
+      ),
+    )
   const updateAccount = (id: string, patch: Partial<AccountAdminRow>) =>
-    setAccounts((c) => c.map((a) => (a.id === id ? { ...a, ...patch } : a)));
+    setAccounts((c) => c.map((a) => (a.id === id ? { ...a, ...patch } : a)))
   const updateUnit = (id: string, patch: Partial<UnitDefinition>) =>
     setSettings((s) => ({
       ...s,
-      unitDefinitions: s.unitDefinitions.map((u) =>
-        u.id === id ? { ...u, ...patch } : u,
-      ),
-    }));
+      unitDefinitions: s.unitDefinitions.map((u) => (u.id === id ? { ...u, ...patch } : u)),
+    }))
 
   const removeSupplier = async (supplier: Supplier) => {
-    if (!managementPermissions.delete) { setMessage("沒有刪除供應商的權限"); return; }
-    if (!window.confirm(`刪除供應商「${supplier.name}」？進貨歷史會保留原供應商名稱。`)) return;
-    try {
-      if (!supplier.id.startsWith("supplier_")) await deleteSupplier(supplier.id);
-      const remaining = suppliers.filter((s) => s.id !== supplier.id);
-      setSuppliers(remaining);
-      setSavedSignatures((current) => ({ ...current, suppliers: JSON.stringify((JSON.parse(current.suppliers) as Supplier[]).filter((s) => s.id !== supplier.id)) }));
-      setMessage("供應商已刪除");
-    } catch (e) {
-      setMessage(e instanceof Error ? e.message : "刪除失敗");
+    if (!managementPermissions.delete) {
+      setMessage("沒有刪除供應商的權限")
+      return
     }
-  };
+    if (!window.confirm(`刪除供應商「${supplier.name}」？進貨歷史會保留原供應商名稱。`)) return
+    try {
+      if (!supplier.id.startsWith("supplier_")) await deleteSupplier(supplier.id)
+      const remaining = suppliers.filter((s) => s.id !== supplier.id)
+      setSuppliers(remaining)
+      setSavedSignatures((current) => ({
+        ...current,
+        suppliers: JSON.stringify(
+          (JSON.parse(current.suppliers) as Supplier[]).filter((s) => s.id !== supplier.id),
+        ),
+      }))
+      setMessage("供應商已刪除")
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "刪除失敗")
+    }
+  }
   const addUnit = () => {
-    const id = createId("unit");
+    const id = createId("unit")
     setSettings({
       ...settings,
       unitDefinitions: [
@@ -411,100 +500,75 @@ export default function SettingsPage({
           name: "新單位",
           dimension: "custom",
           active: true,
-          sortOrder:
-            Math.max(0, ...settings.unitDefinitions.map((u) => u.sortOrder)) +
-            10,
+          sortOrder: Math.max(0, ...settings.unitDefinitions.map((u) => u.sortOrder)) + 10,
         },
       ],
-    });
-  };
+    })
+  }
 
   const removeStore = async (store: Store) => {
-    if (
-      !window.confirm(
-        `確定要從資料庫永久刪除門市「${store.name}」？此動作無法復原。`,
-      )
-    )
-      return;
+    if (!window.confirm(`確定要從資料庫永久刪除門市「${store.name}」？此動作無法復原。`)) return
     try {
-      await deleteStore(store.id);
-      await load();
-      setMessage("門市已永久刪除");
+      await deleteStore(store.id)
+      await load()
+      setMessage("門市已永久刪除")
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "永久刪除失敗");
+      setMessage(e instanceof Error ? e.message : "永久刪除失敗")
     }
-  };
+  }
   const removeProduct = async (product: Product) => {
     if (product.id.startsWith("product_")) {
-      setProducts((current) => current.filter((item) => item.id !== product.id));
-      return;
+      setProducts((current) => current.filter((item) => item.id !== product.id))
+      return
     }
     if (
       !window.confirm(
         `確定要從資料庫永久刪除品項「${product.name || product.code}」？此動作無法復原。`,
       )
     )
-      return;
+      return
     try {
-      await deleteProduct(product.id);
-      setProducts((current) => current.filter((item) => item.id !== product.id));
-      setPersistedProducts((current) => current.filter((item) => item.id !== product.id));
-      setMessage("品項已永久刪除");
+      await deleteProduct(product.id)
+      setProducts((current) => current.filter((item) => item.id !== product.id))
+      setPersistedProducts((current) => current.filter((item) => item.id !== product.id))
+      setMessage("品項已永久刪除")
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "永久刪除失敗");
+      setMessage(e instanceof Error ? e.message : "永久刪除失敗")
     }
-  };
+  }
   const removeUnit = (unit: UnitDefinition) => {
-    if (
-      !window.confirm(
-        `刪除單位「${unit.name}」？歷史紀錄會保留當時的單位文字快照。`,
-      )
-    )
-      return;
+    if (!window.confirm(`刪除單位「${unit.name}」？歷史紀錄會保留當時的單位文字快照。`)) return
     setSettings({
       ...settings,
       unitDefinitions: settings.unitDefinitions.filter((u) => u.id !== unit.id),
-    });
-  };
+    })
+  }
   const removeVariableCategory = (id: string, name: string) => {
-    if (
-      !window.confirm(
-        `刪除變動成本分類「${name}」？歷史紀錄仍會保留原分類 ID。`,
-      )
-    )
-      return;
+    if (!window.confirm(`刪除變動成本分類「${name}」？歷史紀錄仍會保留原分類 ID。`)) return
     setSettings({
       ...settings,
-      variableCostCategories: settings.variableCostCategories.filter(
-        (c) => c.id !== id,
-      ),
-    });
-  };
+      variableCostCategories: settings.variableCostCategories.filter((c) => c.id !== id),
+    })
+  }
   const removePurchaseCategory = (id: string, name: string) => {
-    if (!window.confirm(`確定永久刪除進貨分類「${name}」？`)) return;
+    if (!window.confirm(`確定永久刪除進貨分類「${name}」？`)) return
     setSettings((current) => ({
       ...current,
       purchaseCategoryDefinitions: current.purchaseCategoryDefinitions.filter(
         (category) => category.id !== id,
       ),
-      foodCostCategories: current.foodCostCategories.filter(
-        (categoryId) => categoryId !== id,
-      ),
-    }));
-  };
-  const updateMotion = <K extends keyof MotionSettings>(
-    key: K,
-    value: MotionSettings[K],
-  ) =>
+      foodCostCategories: current.foodCostCategories.filter((categoryId) => categoryId !== id),
+    }))
+  }
+  const updateMotion = <K extends keyof MotionSettings>(key: K, value: MotionSettings[K]) =>
     setSettings((s) => ({
       ...s,
       motion: {
         ...s.motion,
         [key]: value,
-        preset:
-          key === "preset" ? (value as MotionSettings["preset"]) : "custom",
+        preset: key === "preset" ? (value as MotionSettings["preset"]) : "custom",
       },
-    }));
+    }))
   const updateTypography = <K extends keyof TypographySettings>(
     key: K,
     value: TypographySettings[K],
@@ -514,15 +578,10 @@ export default function SettingsPage({
       typography: {
         ...s.typography,
         [key]: value,
-        preset:
-          key === "preset" ? (value as TypographySettings["preset"]) : "custom",
+        preset: key === "preset" ? (value as TypographySettings["preset"]) : "custom",
       },
-    }));
-  const setPermission = (
-    module: PermissionModule,
-    action: PermissionAction,
-    value: boolean,
-  ) =>
+    }))
+  const setPermission = (module: PermissionModule, action: PermissionAction, value: boolean) =>
     setSettings((s) => ({
       ...s,
       rolePermissions: {
@@ -531,22 +590,24 @@ export default function SettingsPage({
           ...s.rolePermissions[permissionRole],
           [module]: {
             ...s.rolePermissions[permissionRole][module],
-            ...(action === "view" && !value ? { create: false, update: false, delete: false, export: false } : {}),
+            ...(action === "view" && !value
+              ? { create: false, update: false, delete: false, export: false }
+              : {}),
             ...(action !== "view" && value ? { view: true } : {}),
             [action]: value,
           },
         },
       },
-    }));
+    }))
   const moveKpi = (id: KpiId, direction: -1 | 1) =>
     setSettings((s) => {
-      const list = [...s.dashboardKpis];
-      const index = list.indexOf(id);
-      const target = index + direction;
-      if (index < 0 || target < 0 || target >= list.length) return s;
-      [list[index], list[target]] = [list[target], list[index]];
-      return { ...s, dashboardKpis: list };
-    });
+      const list = [...s.dashboardKpis]
+      const index = list.indexOf(id)
+      const target = index + direction
+      if (index < 0 || target < 0 || target >= list.length) return s
+      ;[list[index], list[target]] = [list[target], list[index]]
+      return { ...s, dashboardKpis: list }
+    })
 
   return (
     <div>
@@ -562,7 +623,20 @@ export default function SettingsPage({
 
       <Tabs
         active={tab}
-        onChange={(next) => { if (next !== tab && ((tab === "products" && (changedProducts.length || settingsDirty)) || (tab === "stores" && storesDirty) || (tab === "finance" && (settingsDirty || suppliersDirty)) || (tab === "accounts" && (settingsDirty || accountsDirty)) || (tab === "appearance" && settingsDirty) || (tab === "dashboard" && settingsDirty)) && !window.confirm("變更尚未儲存，確定離開嗎？")) return; setTab(next); }}
+        onChange={(next) => {
+          if (
+            next !== tab &&
+            ((tab === "products" && (changedProducts.length || settingsDirty)) ||
+              (tab === "stores" && storesDirty) ||
+              (tab === "finance" && (settingsDirty || suppliersDirty)) ||
+              (tab === "accounts" && (settingsDirty || accountsDirty)) ||
+              (tab === "appearance" && settingsDirty) ||
+              (tab === "dashboard" && settingsDirty)) &&
+            !window.confirm("變更尚未儲存，確定離開嗎？")
+          )
+            return
+          setTab(next)
+        }}
         items={[
           { id: "appearance", label: "外觀" },
           { id: "dashboard", label: "總覽" },
@@ -572,12 +646,14 @@ export default function SettingsPage({
           { id: "menu", label: "菜單" },
           { id: "export", label: "資料匯出" },
           { id: "accounts", label: "權限管理" },
-        ].filter(
-          (item) => item.id === "export"
+        ].filter((item) =>
+          item.id === "export"
             ? hasExportAccess
-            : item.id === "accounts" ? userRole === "super_admin" || accountsPermissions.view
-            : item.id === "menu" ? menuPermissions.view
-            : userRole === "super_admin" || managementPermissions.view,
+            : item.id === "accounts"
+              ? userRole === "super_admin" || accountsPermissions.view
+              : item.id === "menu"
+                ? menuPermissions.view
+                : userRole === "super_admin" || managementPermissions.view,
         )}
       />
 
@@ -600,27 +676,27 @@ export default function SettingsPage({
                     type="file"
                     accept="image/png,image/jpeg,image/webp"
                     onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
+                      const file = e.target.files?.[0]
+                      if (!file) return
                       if (file.size > 2 * 1024 * 1024) {
-                        setMessage("圖片請勿超過 2MB");
-                        return;
+                        setMessage("圖片請勿超過 2MB")
+                        return
                       }
-                      const reader = new FileReader();
+                      const reader = new FileReader()
                       reader.onload = () => {
                         if (typeof reader.result === "string") {
-                          onBrandLogoChange(reader.result);
-                          setMessage("品牌圖片已更新");
+                          onBrandLogoChange(reader.result)
+                          setMessage("品牌圖片已更新")
                         }
-                      };
-                      reader.readAsDataURL(file);
+                      }
+                      reader.readAsDataURL(file)
                     }}
                   />
                 </label>
                 <SecondaryButton
                   onClick={() => {
-                    onBrandLogoChange(defaultBrandLogo);
-                    setMessage("已恢復預設品牌圖片");
+                    onBrandLogoChange(defaultBrandLogo)
+                    setMessage("已恢復預設品牌圖片")
                   }}
                 >
                   恢復預設
@@ -638,18 +714,14 @@ export default function SettingsPage({
                 <input
                   className={inputClass}
                   value={settings.appName}
-                  onChange={(e) =>
-                    setSettings({ ...settings, appName: e.target.value })
-                  }
+                  onChange={(e) => setSettings({ ...settings, appName: e.target.value })}
                 />
               </Field>
               <Field label="公司名稱">
                 <input
                   className={inputClass}
                   value={settings.companyName}
-                  onChange={(e) =>
-                    setSettings({ ...settings, companyName: e.target.value })
-                  }
+                  onChange={(e) => setSettings({ ...settings, companyName: e.target.value })}
                 />
               </Field>
               <Field label="登入標題">
@@ -775,9 +847,7 @@ export default function SettingsPage({
                 <select
                   className={inputClass}
                   value={settings.motion.enabled ? "on" : "off"}
-                  onChange={(e) =>
-                    updateMotion("enabled", e.target.value === "on")
-                  }
+                  onChange={(e) => updateMotion("enabled", e.target.value === "on")}
                 >
                   <option value="on">啟用</option>
                   <option value="off">關閉</option>
@@ -788,14 +858,12 @@ export default function SettingsPage({
                   className={inputClass}
                   value={settings.motion.preset}
                   onChange={(e) => {
-                    const preset = e.target.value as MotionSettings["preset"];
+                    const preset = e.target.value as MotionSettings["preset"]
                     setSettings((s) => ({
                       ...s,
                       motion:
-                        preset === "custom"
-                          ? { ...s.motion, preset }
-                          : { ...presetMotion(preset) },
-                    }));
+                        preset === "custom" ? { ...s.motion, preset } : { ...presetMotion(preset) },
+                    }))
                   }}
                 >
                   <option value="minimal">俐落快速</option>
@@ -893,42 +961,31 @@ export default function SettingsPage({
                 label="綠光亮度 0~1"
                 step={0.05}
                 value={settings.motion.greenGlow}
-                onChange={(v) =>
-                  updateMotion("greenGlow", Math.max(0, Math.min(1, v)))
-                }
+                onChange={(v) => updateMotion("greenGlow", Math.max(0, Math.min(1, v)))}
               />
               <NumberSetting
                 label="綠光長條長度"
                 step={0.005}
                 value={settings.motion.greenTail}
-                onChange={(v) =>
-                  updateMotion("greenTail", Math.max(0.015, Math.min(0.2, v)))
-                }
+                onChange={(v) => updateMotion("greenTail", Math.max(0.015, Math.min(0.2, v)))}
               />
               <NumberSetting
                 label="兩條綠光間距 0~1"
                 step={0.05}
                 value={settings.motion.greenSpacing}
-                onChange={(v) =>
-                  updateMotion("greenSpacing", Math.max(0.1, Math.min(0.9, v)))
-                }
+                onChange={(v) => updateMotion("greenSpacing", Math.max(0.1, Math.min(0.9, v)))}
               />
               <NumberSetting
                 label="重新播放冷卻 ms"
                 value={settings.motion.replayCooldownMs}
-                onChange={(v) =>
-                  updateMotion("replayCooldownMs", Math.max(0, v))
-                }
+                onChange={(v) => updateMotion("replayCooldownMs", Math.max(0, v))}
               />
               <NumberSetting
                 label="進入視野觸發比例 0~1"
                 step={0.05}
                 value={settings.motion.viewportThreshold}
                 onChange={(v) =>
-                  updateMotion(
-                    "viewportThreshold",
-                    Math.max(0.05, Math.min(0.95, v)),
-                  )
+                  updateMotion("viewportThreshold", Math.max(0.05, Math.min(0.95, v)))
                 }
               />
               <div className="grid gap-3 md:col-span-2 sm:grid-cols-2 xl:grid-cols-4">
@@ -1012,10 +1069,7 @@ export default function SettingsPage({
                     </div>
                   ))}
                 </div>
-                <PrimaryButton
-                  className="mt-5 w-full"
-                  onClick={() => setMessage("測試按鈕正常")}
-                >
+                <PrimaryButton className="mt-5 w-full" onClick={() => setMessage("測試按鈕正常")}>
                   <Play size={15} />
                   測試點擊
                 </PrimaryButton>
@@ -1050,18 +1104,16 @@ export default function SettingsPage({
                   className={inputClass}
                   value={settings.typography.preset}
                   onChange={(e) => {
-                    const preset = e.target
-                      .value as TypographySettings["preset"];
-                    const stack = FONT_PRESETS[preset].stack;
+                    const preset = e.target.value as TypographySettings["preset"]
+                    const stack = FONT_PRESETS[preset].stack
                     setSettings((s) => ({
                       ...s,
                       typography: {
                         ...s.typography,
                         preset,
-                        fontStack:
-                          preset === "custom" ? s.typography.fontStack : stack,
+                        fontStack: preset === "custom" ? s.typography.fontStack : stack,
                       },
-                    }));
+                    }))
                   }}
                 >
                   {Object.entries(FONT_PRESETS).map(([id, item]) => (
@@ -1077,12 +1129,7 @@ export default function SettingsPage({
                 min={0.8}
                 max={1.6}
                 value={settings.typography.globalScale}
-                onChange={(v) =>
-                  updateTypography(
-                    "globalScale",
-                    Math.max(0.8, Math.min(1.6, v)),
-                  )
-                }
+                onChange={(v) => updateTypography("globalScale", Math.max(0.8, Math.min(1.6, v)))}
               />
               <Field
                 wide
@@ -1092,9 +1139,7 @@ export default function SettingsPage({
                 <input
                   className={inputClass}
                   value={settings.typography.fontStack}
-                  onChange={(e) =>
-                    updateTypography("fontStack", e.target.value)
-                  }
+                  onChange={(e) => updateTypography("fontStack", e.target.value)}
                 />
               </Field>
               <NumberSetting
@@ -1224,16 +1269,10 @@ export default function SettingsPage({
             <div className="p-6">
               <div className="rounded-lg border border-zinc-800 bg-black p-6">
                 <div className="app-page-title text-white">營運總覽</div>
-                <div className="app-section-title mt-5 text-zinc-200">
-                  綠光營業趨勢
-                </div>
-                <div className="app-trend-kpi-value mt-2 text-white">
-                  $2,564,360
-                </div>
+                <div className="app-section-title mt-5 text-zinc-200">綠光營業趨勢</div>
+                <div className="app-trend-kpi-value mt-2 text-white">$2,564,360</div>
                 <div className="mt-5 text-xs text-zinc-500">一般 KPI</div>
-                <div className="app-kpi-value mt-2 text-green-400">
-                  $368,240
-                </div>
+                <div className="app-kpi-value mt-2 text-green-400">$368,240</div>
                 <p className="mt-4 text-sm leading-6 text-zinc-500">
                   六星便當營運管理 · 今日收入、成本與淨利即時查看。
                 </p>
@@ -1241,17 +1280,11 @@ export default function SettingsPage({
                   <PrimaryButton onClick={() => setMessage("主要按鈕預覽正常")}>
                     主要按鈕
                   </PrimaryButton>
-                  <SecondaryButton
-                    onClick={() => setMessage("次要按鈕預覽正常")}
-                  >
+                  <SecondaryButton onClick={() => setMessage("次要按鈕預覽正常")}>
                     次要按鈕
                   </SecondaryButton>
                 </div>
-                <input
-                  className={`${inputClass} mt-4`}
-                  value="表單文字預覽"
-                  readOnly
-                />
+                <input className={`${inputClass} mt-4`} value="表單文字預覽" readOnly />
               </div>
               <SecondaryButton
                 className="mt-4 w-full"
@@ -1263,7 +1296,7 @@ export default function SettingsPage({
                 }
               >
                 <RotateCcw size={15} />
-                恢復 Premium 字體預設
+                恢復預設字體
               </SecondaryButton>
             </div>
           </Panel>
@@ -1283,8 +1316,7 @@ export default function SettingsPage({
                       ...settings,
                       dashboardUi: {
                         ...settings.dashboardUi,
-                        defaultPeriod: e.target
-                          .value as DashboardUiSettings["defaultPeriod"],
+                        defaultPeriod: e.target.value as DashboardUiSettings["defaultPeriod"],
                       },
                     })
                   }
@@ -1358,14 +1390,11 @@ export default function SettingsPage({
               />
             </div>
           </Panel>
-          <Panel
-            title="KPI 顯示與順序"
-            subtitle="勾選要顯示的 KPI；已啟用項目可以調整順序。"
-          >
+          <Panel title="KPI 顯示與順序" subtitle="勾選要顯示的 KPI；已啟用項目可以調整順序。">
             <div className="space-y-2 p-5">
               {kpiOptions.map(([id, label]) => {
                 const active = settings.dashboardKpis.includes(id),
-                  index = settings.dashboardKpis.indexOf(id);
+                  index = settings.dashboardKpis.indexOf(id)
                 return (
                   <div
                     key={id}
@@ -1405,7 +1434,7 @@ export default function SettingsPage({
                       </>
                     )}
                   </div>
-                );
+                )
               })}
               <div className="pt-3 text-xs leading-5 text-zinc-600">
                 綠光主圖固定最上方；成本結構與門店營運維持你已定下來的圖表類型。
@@ -1519,9 +1548,7 @@ export default function SettingsPage({
                           ...settings.labor,
                           roleMultipliers: {
                             ...settings.labor.roleMultipliers,
-                            [position]: e.target.value
-                              ? Number(e.target.value)
-                              : null,
+                            [position]: e.target.value ? Number(e.target.value) : null,
                           },
                         },
                       })
@@ -1536,10 +1563,7 @@ export default function SettingsPage({
 
       {tab === "finance" && (
         <div className="mt-5 grid gap-5 xl:grid-cols-2">
-          <Panel
-            title="食材成本分類"
-            subtitle="可新增、改名或刪除；勾選後會納入食材成本計算。"
-          >
+          <Panel title="食材成本分類" subtitle="可新增、改名或刪除；勾選後會納入食材成本計算。">
             <div className="space-y-3 p-5">
               {settings.purchaseCategoryDefinitions.map((category) => (
                 <div
@@ -1553,38 +1577,30 @@ export default function SettingsPage({
                     onChange={(event) =>
                       setSettings({
                         ...settings,
-                        purchaseCategoryDefinitions:
-                          settings.purchaseCategoryDefinitions.map((item) =>
-                            item.id === category.id
-                              ? { ...item, name: event.target.value }
-                              : item,
-                          ),
+                        purchaseCategoryDefinitions: settings.purchaseCategoryDefinitions.map(
+                          (item) =>
+                            item.id === category.id ? { ...item, name: event.target.value } : item,
+                        ),
                       })
                     }
                   />
                   <label className="flex items-center gap-2 text-sm text-zinc-300">
                     <input
                       type="checkbox"
-                      checked={settings.foodCostCategories.includes(
-                        category.id,
-                      )}
+                      checked={settings.foodCostCategories.includes(category.id)}
                       onChange={(event) =>
                         setSettings({
                           ...settings,
                           foodCostCategories: event.target.checked
                             ? [...settings.foodCostCategories, category.id]
-                            : settings.foodCostCategories.filter(
-                                (id) => id !== category.id,
-                              ),
+                            : settings.foodCostCategories.filter((id) => id !== category.id),
                         })
                       }
                     />
                     納入食材
                   </label>
                   <button
-                    onClick={() =>
-                      removePurchaseCategory(category.id, category.name)
-                    }
+                    onClick={() => removePurchaseCategory(category.id, category.name)}
                     className="flex items-center justify-center rounded-md border border-red-500/20 text-red-400 hover:bg-red-500/10"
                   >
                     <Trash2 size={15} />
@@ -1593,14 +1609,14 @@ export default function SettingsPage({
               ))}
               <PrimaryButton
                 onClick={() => {
-                  const id = createId("purchase_category");
+                  const id = createId("purchase_category")
                   setSettings({
                     ...settings,
                     purchaseCategoryDefinitions: [
                       ...settings.purchaseCategoryDefinitions,
                       { id, name: "新分類", active: true },
                     ],
-                  });
+                  })
                 }}
               >
                 <Plus size={16} />
@@ -1616,8 +1632,7 @@ export default function SettingsPage({
                 onChange={(e) =>
                   setSettings({
                     ...settings,
-                    wasteRatioBasis: e.target
-                      .value as SystemSettings["wasteRatioBasis"],
+                    wasteRatioBasis: e.target.value as SystemSettings["wasteRatioBasis"],
                   })
                 }
               >
@@ -1640,10 +1655,9 @@ export default function SettingsPage({
                     onChange={(e) =>
                       setSettings({
                         ...settings,
-                        variableCostCategories:
-                          settings.variableCostCategories.map((x) =>
-                            x.id === c.id ? { ...x, name: e.target.value } : x,
-                          ),
+                        variableCostCategories: settings.variableCostCategories.map((x) =>
+                          x.id === c.id ? { ...x, name: e.target.value } : x,
+                        ),
                       })
                     }
                   />
@@ -1654,12 +1668,9 @@ export default function SettingsPage({
                       onChange={(e) =>
                         setSettings({
                           ...settings,
-                          variableCostCategories:
-                            settings.variableCostCategories.map((x) =>
-                              x.id === c.id
-                                ? { ...x, active: e.target.checked }
-                                : x,
-                            ),
+                          variableCostCategories: settings.variableCostCategories.map((x) =>
+                            x.id === c.id ? { ...x, active: e.target.checked } : x,
+                          ),
                         })
                       }
                     />
@@ -1707,9 +1718,7 @@ export default function SettingsPage({
                     onChange={(e) =>
                       setSuppliers(
                         suppliers.map((s) =>
-                          s.id === supplier.id
-                            ? { ...s, name: e.target.value }
-                            : s,
+                          s.id === supplier.id ? { ...s, name: e.target.value } : s,
                         ),
                       )
                     }
@@ -1725,8 +1734,11 @@ export default function SettingsPage({
                             ? {
                                 ...s,
                                 category: (e.target.value || undefined) as
-                                  PurchaseCategory | undefined,
-                                countsAsFoodCost: settings.foodCostCategories.includes(e.target.value),
+                                  | PurchaseCategory
+                                  | undefined,
+                                countsAsFoodCost: settings.foodCostCategories.includes(
+                                  e.target.value,
+                                ),
                               }
                             : s,
                         ),
@@ -1734,14 +1746,27 @@ export default function SettingsPage({
                     }
                   >
                     <option value="">請選擇分類</option>
-                    {settings.purchaseCategoryDefinitions.filter((category) => category.active).map((category) => (
-                      <option key={category.id} value={category.id}>
-                        {category.name}{settings.foodCostCategories.includes(category.id) ? " · 納入食材" : ""}
-                      </option>
-                    ))}
+                    {settings.purchaseCategoryDefinitions
+                      .filter((category) => category.active)
+                      .map((category) => (
+                        <option key={category.id} value={category.id}>
+                          {category.name}
+                          {settings.foodCostCategories.includes(category.id) ? " · 納入食材" : ""}
+                        </option>
+                      ))}
                   </select>
                   <label className="flex min-h-11 items-center gap-2 whitespace-nowrap text-sm text-zinc-300">
-                    <input type="checkbox" checked={Boolean(supplier.countsAsFoodCost)} onChange={(e) => setSuppliers(suppliers.map((s) => s.id === supplier.id ? { ...s, countsAsFoodCost: e.target.checked } : s))} />
+                    <input
+                      type="checkbox"
+                      checked={Boolean(supplier.countsAsFoodCost)}
+                      onChange={(e) =>
+                        setSuppliers(
+                          suppliers.map((s) =>
+                            s.id === supplier.id ? { ...s, countsAsFoodCost: e.target.checked } : s,
+                          ),
+                        )
+                      }
+                    />
                     納入食材
                   </label>
                   <label className="flex min-h-11 items-center gap-2 whitespace-nowrap text-sm text-zinc-300">
@@ -1751,9 +1776,7 @@ export default function SettingsPage({
                       onChange={(e) =>
                         setSuppliers(
                           suppliers.map((s) =>
-                            s.id === supplier.id
-                              ? { ...s, active: e.target.checked }
-                              : s,
+                            s.id === supplier.id ? { ...s, active: e.target.checked } : s,
                           ),
                         )
                       }
@@ -1816,7 +1839,16 @@ export default function SettingsPage({
                   value={s.name}
                   onChange={(e) => updateStore(s.id, { name: e.target.value })}
                 />
-                <select className={inputClass} aria-label={`${s.name}店型`} value={s.storeType ?? "retail"} onChange={(e) => updateStore(s.id, { storeType: e.target.value === "factory" ? "factory" : "retail" })}>
+                <select
+                  className={inputClass}
+                  aria-label={`${s.name}店型`}
+                  value={s.storeType ?? "retail"}
+                  onChange={(e) =>
+                    updateStore(s.id, {
+                      storeType: e.target.value === "factory" ? "factory" : "retail",
+                    })
+                  }
+                >
                   <option value="retail">一般門市</option>
                   <option value="factory">科技廠</option>
                 </select>
@@ -1824,9 +1856,7 @@ export default function SettingsPage({
                   <input
                     type="checkbox"
                     checked={s.active}
-                    onChange={(e) =>
-                      updateStore(s.id, { active: e.target.checked })
-                    }
+                    onChange={(e) => updateStore(s.id, { active: e.target.checked })}
                   />
                   啟用
                 </label>
@@ -1861,7 +1891,11 @@ export default function SettingsPage({
         </Panel>
       )}
 
-      {menuPermissions.view && <div className={tab === "menu" ? "" : "hidden"}><MenuSettingsPanel /></div>}
+      {menuPermissions.view && (
+        <div className={tab === "menu" ? "" : "hidden"}>
+          <MenuSettingsPanel />
+        </div>
+      )}
 
       {tab === "products" && (
         <div className="mt-5 space-y-5">
@@ -1890,9 +1924,7 @@ export default function SettingsPage({
                 .filter(
                   (u) =>
                     !unitSearch.trim() ||
-                    u.name
-                      .toLowerCase()
-                      .includes(unitSearch.trim().toLowerCase()),
+                    u.name.toLowerCase().includes(unitSearch.trim().toLowerCase()),
                 )
                 .sort((a, b) => a.sortOrder - b.sortOrder)
                 .map((u) => (
@@ -1904,9 +1936,7 @@ export default function SettingsPage({
                       aria-label="單位名稱"
                       className={inputClass}
                       value={u.name}
-                      onChange={(e) =>
-                        updateUnit(u.id, { name: e.target.value })
-                      }
+                      onChange={(e) => updateUnit(u.id, { name: e.target.value })}
                     />
                     <select
                       aria-label="類型"
@@ -1918,9 +1948,7 @@ export default function SettingsPage({
                         })
                       }
                     >
-                      {(
-                        Object.keys(UNIT_DIMENSION_LABELS) as UnitDimension[]
-                      ).map((d) => (
+                      {(Object.keys(UNIT_DIMENSION_LABELS) as UnitDimension[]).map((d) => (
                         <option key={d} value={d}>
                           {UNIT_DIMENSION_LABELS[d]}
                         </option>
@@ -1931,18 +1959,14 @@ export default function SettingsPage({
                       className={inputClass}
                       type="number"
                       value={u.sortOrder}
-                      onChange={(e) =>
-                        updateUnit(u.id, { sortOrder: Number(e.target.value) })
-                      }
+                      onChange={(e) => updateUnit(u.id, { sortOrder: Number(e.target.value) })}
                     />
                     <label className="flex items-center justify-center gap-2">
                       <span className="mobile-field-label">啟用</span>
                       <input
                         type="checkbox"
                         checked={u.active}
-                        onChange={(e) =>
-                          updateUnit(u.id, { active: e.target.checked })
-                        }
+                        onChange={(e) => updateUnit(u.id, { active: e.target.checked })}
                       />
                     </label>
                     <button
@@ -1976,7 +2000,10 @@ export default function SettingsPage({
               />
             </div>
             <div className="responsive-data-scroll">
-              <fieldset disabled={savingProducts} className="products-editor-content min-w-[1510px] p-3 sm:p-5">
+              <fieldset
+                disabled={savingProducts}
+                className="products-editor-content min-w-[1510px] p-3 sm:p-5"
+              >
                 <div className="grid grid-cols-[95px_1.5fr_140px_190px_120px_120px_120px_130px_140px_120px_90px_44px] gap-2 px-2 pb-2 text-[11px] text-zinc-500">
                   <span>代碼</span>
                   <span>品項</span>
@@ -1995,7 +2022,8 @@ export default function SettingsPage({
                   {products
                     .filter(
                       (p) =>
-                        p.id.startsWith("product_") || !productSearch.trim() ||
+                        p.id.startsWith("product_") ||
+                        !productSearch.trim() ||
                         `${p.code} ${p.name}`
                           .toLowerCase()
                           .includes(productSearch.trim().toLowerCase()),
@@ -2009,17 +2037,13 @@ export default function SettingsPage({
                         <input
                           className={inputClass}
                           value={p.code}
-                          onChange={(e) =>
-                            updateProduct(p.id, { code: e.target.value })
-                          }
+                          onChange={(e) => updateProduct(p.id, { code: e.target.value })}
                         />
                         <span className="product-mobile-label">品項名稱</span>
                         <input
                           className={inputClass}
                           value={p.name}
-                          onChange={(e) =>
-                            updateProduct(p.id, { name: e.target.value })
-                          }
+                          onChange={(e) => updateProduct(p.id, { name: e.target.value })}
                         />
                         <span className="product-mobile-label">分類</span>
                         <select
@@ -2031,11 +2055,7 @@ export default function SettingsPage({
                             })
                           }
                         >
-                          {(
-                            Object.keys(
-                              PRODUCT_CATEGORY_LABELS,
-                            ) as ProductCategory[]
-                          ).map((c) => (
+                          {(Object.keys(PRODUCT_CATEGORY_LABELS) as ProductCategory[]).map((c) => (
                             <option key={c} value={c}>
                               {PRODUCT_CATEGORY_LABELS[c]}
                             </option>
@@ -2060,9 +2080,7 @@ export default function SettingsPage({
                           value={p.unitsPerBox ?? ""}
                           onChange={(e) =>
                             updateProduct(p.id, {
-                              unitsPerBox: e.target.value
-                                ? Number(e.target.value)
-                                : undefined,
+                              unitsPerBox: e.target.value ? Number(e.target.value) : undefined,
                             })
                           }
                         />
@@ -2075,9 +2093,7 @@ export default function SettingsPage({
                           value={p.unitsPerPack ?? ""}
                           onChange={(e) =>
                             updateProduct(p.id, {
-                              unitsPerPack: e.target.value
-                                ? Number(e.target.value)
-                                : undefined,
+                              unitsPerPack: e.target.value ? Number(e.target.value) : undefined,
                             })
                           }
                         />
@@ -2090,9 +2106,7 @@ export default function SettingsPage({
                           value={p.unitsPerServing ?? ""}
                           onChange={(e) =>
                             updateProduct(p.id, {
-                              unitsPerServing: e.target.value
-                                ? Number(e.target.value)
-                                : undefined,
+                              unitsPerServing: e.target.value ? Number(e.target.value) : undefined,
                             })
                           }
                         />
@@ -2100,9 +2114,7 @@ export default function SettingsPage({
                         <select
                           className={inputClass}
                           value={p.unit}
-                          onChange={(e) =>
-                            updateProduct(p.id, { unit: e.target.value })
-                          }
+                          onChange={(e) => updateProduct(p.id, { unit: e.target.value })}
                         >
                           {!activeUnits.some((u) => u.name === p.unit) && (
                             <option value={p.unit}>{p.unit}</option>
@@ -2127,15 +2139,27 @@ export default function SettingsPage({
                           }
                         />
                         <span className="product-mobile-label">每餐扣庫量（{p.unit}）</span>
-                        <input className={inputClass} type="number" min="0" step="0.001" placeholder="未設定" aria-label={`${p.name}每餐扣庫量`} value={p.stockDeductionPerMeal ?? ""} onChange={(e) => updateProduct(p.id, { stockDeductionPerMeal: e.target.value === "" ? null : Number(e.target.value) })} />
+                        <input
+                          className={inputClass}
+                          type="number"
+                          min="0"
+                          step="0.001"
+                          placeholder="未設定"
+                          aria-label={`${p.name}每餐扣庫量`}
+                          value={p.stockDeductionPerMeal ?? ""}
+                          onChange={(e) =>
+                            updateProduct(p.id, {
+                              stockDeductionPerMeal:
+                                e.target.value === "" ? null : Number(e.target.value),
+                            })
+                          }
+                        />
                         <label className="flex items-center justify-center">
                           <span className="product-mobile-label">啟用</span>
                           <input
                             type="checkbox"
                             checked={p.active}
-                            onChange={(e) =>
-                              updateProduct(p.id, { active: e.target.checked })
-                            }
+                            onChange={(e) => updateProduct(p.id, { active: e.target.checked })}
                           />
                         </label>
                         <div className="flex gap-1">
@@ -2153,8 +2177,31 @@ export default function SettingsPage({
               </fieldset>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800 p-4">
-              <SecondaryButton disabled={savingProducts} onClick={() => { setProductSearch(""); setProducts((current) => [...current, newProduct()]); }}><Plus size={16} />新增品項</SecondaryButton>
-              <div className="flex items-center gap-3"><span className="text-sm text-zinc-400">{changedProducts.length ? `${changedProducts.length} 筆尚未儲存` : "所有品項已儲存"}</span><PrimaryButton disabled={savingProducts || !changedProducts.length} onClick={() => void saveProductChanges()}>{savingProducts ? "儲存中…" : `儲存品項變更${changedProducts.length ? `（${changedProducts.length} 筆）` : ""}`}</PrimaryButton></div>
+              <SecondaryButton
+                disabled={savingProducts}
+                onClick={() => {
+                  setProductSearch("")
+                  setProducts((current) => [...current, newProduct()])
+                }}
+              >
+                <Plus size={16} />
+                新增品項
+              </SecondaryButton>
+              <div className="flex items-center gap-3">
+                <span className="text-sm text-zinc-400">
+                  {changedProducts.length
+                    ? `${changedProducts.length} 筆尚未儲存`
+                    : "所有品項已儲存"}
+                </span>
+                <PrimaryButton
+                  disabled={savingProducts || !changedProducts.length}
+                  onClick={() => void saveProductChanges()}
+                >
+                  {savingProducts
+                    ? "儲存中…"
+                    : `儲存品項變更${changedProducts.length ? `（${changedProducts.length} 筆）` : ""}`}
+                </PrimaryButton>
+              </div>
             </div>
           </Panel>
         </div>
@@ -2162,10 +2209,7 @@ export default function SettingsPage({
 
       {tab === "accounts" && userRole === "super_admin" && (
         <div className="mt-5 space-y-5">
-          <Panel
-            title="權限管理"
-            subtitle="超級管理員永遠擁有全部權限，其他身分可逐項設定。"
-          >
+          <Panel title="權限管理" subtitle="超級管理員永遠擁有全部權限，其他身分可逐項設定。">
             <div className="p-5">
               <div className="flex flex-wrap gap-2">
                 {editableRoles.map((role) => (
@@ -2198,14 +2242,8 @@ export default function SettingsPage({
                           <td key={action} className="px-3 py-4 text-center">
                             <input
                               type="checkbox"
-                              checked={
-                                settings.rolePermissions[permissionRole][
-                                  module
-                                ][action]
-                              }
-                              onChange={(e) =>
-                                setPermission(module, action, e.target.checked)
-                              }
+                              checked={settings.rolePermissions[permissionRole][module][action]}
+                              onChange={(e) => setPermission(module, action, e.target.checked)}
                             />
                           </td>
                         ))}
@@ -2243,72 +2281,89 @@ export default function SettingsPage({
 
       {tab === "accounts" && accountsPermissions.view && (
         <div className="mt-5 grid gap-5 xl:grid-cols-2">
-          {accountsPermissions.create && <Panel
-            className="xl:col-span-2"
-            title="建立登入帳號"
-            subtitle="先選授權門市，帳號建立後即可使用 Email 與初始密碼登入。"
-          >
-            <div className="grid gap-4 p-6 md:grid-cols-[1fr_1fr_180px_auto]">
-              <Field label="Email">
-                <input
-                  className={inputClass}
-                  type="email"
-                  value={inviteEmail}
-                  onChange={(e) => setInviteEmail(e.target.value)}
-                  placeholder="name@company.com"
-                />
-              </Field>
-              <Field label="初始密碼">
-                <input
-                  className={inputClass}
-                  type="password"
-                  minLength={8}
-                  value={initialPassword}
-                  onChange={(e) => setInitialPassword(e.target.value)}
-                  placeholder="至少 8 個字元"
-                  autoComplete="new-password"
-                />
-              </Field>
-              <Field label="身分">
-                <select
-                  className={inputClass}
-                  value={inviteRole}
-                  onChange={(e) => setInviteRole(e.target.value as UserRole)}
-                >
-                  <option value="employee">員工</option>
-                  <option value="manager">店長</option>
-                  <option value="admin">管理員</option>
-                </select>
-              </Field>
-              <div className="self-end">
-                <PrimaryButton
-                  onClick={async () => {
-                    try {
-                      await createUser(
-                        inviteEmail,
-                        initialPassword,
-                        inviteRole,
-                        inviteStoreIds,
-                      );
-                      setInviteMessage("登入帳號已建立");
-                      setInviteEmail("");
-                      setInitialPassword("");
-                      setInviteStoreIds([]);
-                      await load();
-                    } catch (e) {
-                      setInviteMessage(
-                        e instanceof Error ? e.message : "建立帳號失敗",
-                      );
-                    }
-                  }}
-                >
-                  <ShieldCheck size={16} />
-                  建立帳號
-                </PrimaryButton>
+          {accountsPermissions.create && (
+            <Panel
+              className="xl:col-span-2"
+              title="建立登入帳號"
+              subtitle="先選授權門市，帳號建立後即可使用 Email 與初始密碼登入。"
+            >
+              <div className="grid gap-4 p-6 md:grid-cols-[1fr_1fr_180px_auto]">
+                <Field label="Email">
+                  <input
+                    className={inputClass}
+                    type="email"
+                    value={inviteEmail}
+                    onChange={(e) => setInviteEmail(e.target.value)}
+                    placeholder="name@company.com"
+                  />
+                </Field>
+                <Field label="初始密碼">
+                  <input
+                    className={inputClass}
+                    type="password"
+                    minLength={8}
+                    value={initialPassword}
+                    onChange={(e) => setInitialPassword(e.target.value)}
+                    placeholder="至少 8 個字元"
+                    autoComplete="new-password"
+                  />
+                </Field>
+                <Field label="身分">
+                  <select
+                    className={inputClass}
+                    value={inviteRole}
+                    onChange={(e) => setInviteRole(e.target.value as UserRole)}
+                  >
+                    <option value="employee">員工</option>
+                    <option value="manager">店長</option>
+                    <option value="admin">管理員</option>
+                  </select>
+                </Field>
+                <div className="self-end">
+                  <PrimaryButton
+                    onClick={async () => {
+                      try {
+                        await createUser(inviteEmail, initialPassword, inviteRole, inviteStoreIds)
+                        setInviteMessage("登入帳號已建立")
+                        setInviteEmail("")
+                        setInitialPassword("")
+                        setInviteStoreIds([])
+                        await load()
+                      } catch (e) {
+                        setInviteMessage(e instanceof Error ? e.message : "建立帳號失敗")
+                      }
+                    }}
+                  >
+                    <ShieldCheck size={16} />
+                    建立帳號
+                  </PrimaryButton>
+                </div>
               </div>
-            </div>
-            <div className="flex flex-wrap gap-2 px-6 pb-6">{stores.filter((store) => store.active).map((store) => <label key={store.id} className="flex items-center gap-2 rounded-md border border-zinc-800 px-3 py-2 text-sm text-zinc-300"><input type="checkbox" checked={inviteStoreIds.includes(store.id)} onChange={(event) => setInviteStoreIds(event.target.checked ? [...inviteStoreIds, store.id] : inviteStoreIds.filter((id) => id !== store.id))}/>{store.name}</label>)}</div>
-          </Panel>}
+              <div className="flex flex-wrap gap-2 px-6 pb-6">
+                {stores
+                  .filter((store) => store.active)
+                  .map((store) => (
+                    <label
+                      key={store.id}
+                      className="flex items-center gap-2 rounded-md border border-zinc-800 px-3 py-2 text-sm text-zinc-300"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={inviteStoreIds.includes(store.id)}
+                        onChange={(event) =>
+                          setInviteStoreIds(
+                            event.target.checked
+                              ? [...inviteStoreIds, store.id]
+                              : inviteStoreIds.filter((id) => id !== store.id),
+                          )
+                        }
+                      />
+                      {store.name}
+                    </label>
+                  ))}
+              </div>
+            </Panel>
+          )}
           <Panel
             className="xl:col-span-2"
             title="一般帳號門市範圍"
@@ -2321,15 +2376,11 @@ export default function SettingsPage({
                 </div>
               ) : (
                 accounts.map((a) => (
-                  <div
-                    key={a.id}
-                    className="rounded-lg border border-zinc-800 bg-[#050505] p-4"
-                  >
+                  <div key={a.id} className="rounded-lg border border-zinc-800 bg-[#050505] p-4">
                     <div className="grid gap-3 lg:grid-cols-[1.3fr_170px_1fr_100px_80px]">
-                      <div className="self-center text-sm font-medium text-white">
-                        {a.email}
-                      </div>
-                      <select disabled={!accountsPermissions.update}
+                      <div className="self-center text-sm font-medium text-white">{a.email}</div>
+                      <select
+                        disabled={!accountsPermissions.update}
                         className={inputClass}
                         value={a.role}
                         onChange={(e) =>
@@ -2342,7 +2393,8 @@ export default function SettingsPage({
                         <option value="manager">店長</option>
                         <option value="admin">管理員</option>
                       </select>
-                      <select disabled={!accountsPermissions.update}
+                      <select
+                        disabled={!accountsPermissions.update}
                         className={inputClass}
                         value={a.employeeId ?? ""}
                         onChange={(e) =>
@@ -2363,29 +2415,27 @@ export default function SettingsPage({
                           type="checkbox"
                           disabled={!accountsPermissions.update}
                           checked={a.active}
-                          onChange={(e) =>
-                            updateAccount(a.id, { active: e.target.checked })
-                          }
+                          onChange={(e) => updateAccount(a.id, { active: e.target.checked })}
                         />
                         啟用
                       </label>
-                      {accountsPermissions.delete && <button
-                        onClick={async () => {
-                          if (!confirm(`確定刪除 ${a.email}？`)) return;
-                          try {
-                            await deleteAccount(a.id);
-                            setInviteMessage(`${a.email} 已刪除`);
-                            await load();
-                          } catch (e) {
-                            setInviteMessage(
-                              e instanceof Error ? e.message : "刪除失敗",
-                            );
-                          }
-                        }}
-                        className="flex items-center justify-center rounded-md border border-red-500/20 text-red-400 hover:bg-red-500/10"
-                      >
-                        <Trash2 size={15} />
-                      </button>}
+                      {accountsPermissions.delete && (
+                        <button
+                          onClick={async () => {
+                            if (!confirm(`確定刪除 ${a.email}？`)) return
+                            try {
+                              await deleteAccount(a.id)
+                              setInviteMessage(`${a.email} 已刪除`)
+                              await load()
+                            } catch (e) {
+                              setInviteMessage(e instanceof Error ? e.message : "刪除失敗")
+                            }
+                          }}
+                          className="flex items-center justify-center rounded-md border border-red-500/20 text-red-400 hover:bg-red-500/10"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      )}
                     </div>
                     <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                       {stores
@@ -2421,12 +2471,26 @@ export default function SettingsPage({
 
       {tab === "export" && <ExportDataPanel stores={stores} settings={settings} />}
 
-      {tab !== "export" && (managementPermissions.update || managementPermissions.create || accountsPermissions.update) && (
-        <div className="mt-5 flex flex-wrap items-center justify-end gap-3 rounded-lg border border-zinc-800 bg-[#090909] p-4">
-          <span className="text-sm text-zinc-400">{settingsDirty || storesDirty || suppliersDirty || accountsDirty ? "有尚未儲存的變更" : "變更已儲存"}</span>
-          <PrimaryButton disabled={savingChanges || !(settingsDirty || storesDirty || suppliersDirty || accountsDirty)} onClick={() => void saveCurrentTab()}>{savingChanges ? "儲存中…" : "儲存變更"}</PrimaryButton>
-        </div>
-      )}
+      {tab !== "export" &&
+        (managementPermissions.update ||
+          managementPermissions.create ||
+          accountsPermissions.update) && (
+          <div className="mt-5 flex flex-wrap items-center justify-end gap-3 rounded-lg border border-zinc-800 bg-[#090909] p-4">
+            <span className="text-sm text-zinc-400">
+              {settingsDirty || storesDirty || suppliersDirty || accountsDirty
+                ? "有尚未儲存的變更"
+                : "變更已儲存"}
+            </span>
+            <PrimaryButton
+              disabled={
+                savingChanges || !(settingsDirty || storesDirty || suppliersDirty || accountsDirty)
+              }
+              onClick={() => void saveCurrentTab()}
+            >
+              {savingChanges ? "儲存中…" : "儲存變更"}
+            </PrimaryButton>
+          </div>
+        )}
 
       {message && (
         <div className="status-pulse mt-5 rounded-md border border-zinc-800 bg-black p-3 text-sm text-zinc-300">
@@ -2434,7 +2498,7 @@ export default function SettingsPage({
         </div>
       )}
     </div>
-  );
+  )
 }
 
 function Toggle({
@@ -2442,20 +2506,16 @@ function Toggle({
   checked,
   onChange,
 }: {
-  label: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
+  label: string
+  checked: boolean
+  onChange: (checked: boolean) => void
 }) {
   return (
     <label className="flex items-center justify-between rounded-md border border-zinc-800 bg-[#050505] p-4 text-sm text-zinc-300">
       <span>{label}</span>
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-      />
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
     </label>
-  );
+  )
 }
 function NumberSetting({
   label,
@@ -2465,12 +2525,12 @@ function NumberSetting({
   min,
   max,
 }: {
-  label: string;
-  value: number;
-  onChange: (value: number) => void;
-  step?: number;
-  min?: number;
-  max?: number;
+  label: string
+  value: number
+  onChange: (value: number) => void
+  step?: number
+  min?: number
+  max?: number
 }) {
   return (
     <Field label={label}>
@@ -2484,16 +2544,16 @@ function NumberSetting({
         onChange={(e) => onChange(Number(e.target.value))}
       />
     </Field>
-  );
+  )
 }
 function WeightSetting({
   label,
   value,
   onChange,
 }: {
-  label: string;
-  value: number;
-  onChange: (value: number) => void;
+  label: string
+  value: number
+  onChange: (value: number) => void
 }) {
   return (
     <Field label={label}>
@@ -2509,5 +2569,5 @@ function WeightSetting({
         ))}
       </select>
     </Field>
-  );
+  )
 }

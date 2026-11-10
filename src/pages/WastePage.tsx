@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Edit3, Plus, Save, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react"
+import { Edit3, Plus, Save, Trash2, X } from "lucide-react"
 import {
   EmptyState,
   Field,
@@ -9,18 +9,18 @@ import {
   SecondaryButton,
   Tabs,
   inputClass,
-} from "../components/ui";
-import { useSystemNoticeState } from "../lib/systemNotice";
-import { errorMessage } from "../lib/errors";
-import { getProducts, getStores } from "../data/settings";
-import { useModulePermissions } from "../context/PermissionContext";
+} from "../components/ui"
+import { useSystemNoticeState } from "../lib/systemNotice"
+import { errorMessage } from "../lib/errors"
+import { getProducts, getStores } from "../data/settings"
+import { useModulePermissions } from "../context/PermissionContext"
 import {
   createWasteRecord,
   deleteWasteRecord,
   getWasteRecords,
   updateWasteRecord,
   type WasteForm,
-} from "../data/waste";
+} from "../data/waste"
 import {
   currentMonthLocal,
   formatMoney,
@@ -28,7 +28,7 @@ import {
   type Product,
   type Store,
   type WasteRecord,
-} from "../types/domain";
+} from "../types/domain"
 
 const blank = (): WasteForm => ({
   wasteDate: todayLocalISO(),
@@ -37,9 +37,9 @@ const blank = (): WasteForm => ({
   quantity: "",
   reason: "報廢",
   note: "",
-});
+})
 export default function WastePage() {
-  const permissions = useModulePermissions("waste");
+  const permissions = useModulePermissions("waste")
   const [stores, setStores] = useState<Store[]>([]),
     [products, setProducts] = useState<Product[]>([]),
     [records, setRecords] = useState<WasteRecord[]>([]),
@@ -49,20 +49,18 @@ export default function WastePage() {
     [message, setMessage] = useSystemNoticeState(),
     [month, setMonth] = useState(currentMonthLocal()),
     [storeFilter, setStoreFilter] = useState(""),
-    [saving, setSaving] = useState(false);
-  const form = forms[0];
+    [saving, setSaving] = useState(false)
+  const form = forms[0]
   const load = async () => {
-    setStores(await getStores());
-    setProducts(await getProducts());
-    setRecords(await getWasteRecords());
-  };
+    setStores(await getStores())
+    setProducts(await getProducts())
+    setRecords(await getWasteRecords())
+  }
   useEffect(() => {
-    void load();
-  }, []);
+    void load()
+  }, [])
   const patchForm = (index: number, patch: Partial<WasteForm>) =>
-    setForms((rows) =>
-      rows.map((row, i) => (i === index ? { ...row, ...patch } : row)),
-    );
+    setForms((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)))
   const formError = (row: WasteForm) =>
     !row.wasteDate
       ? "請選擇日期"
@@ -72,42 +70,38 @@ export default function WastePage() {
           ? "請選擇品項"
           : !(Number(row.quantity) > 0)
             ? "請填寫大於 0 的數量"
-            : "";
+            : ""
   const addDraft = () =>
     setForms((rows) => [
       ...rows,
       { ...blank(), wasteDate: rows[0].wasteDate, storeId: rows[0].storeId },
-    ]);
+    ])
   const save = async () => {
-    if (saving) return;
+    if (saving) return
     try {
-      if (editingId && !permissions.update)
-        throw new Error("你沒有修改報廢紀錄的權限");
-      if (!editingId && !permissions.create)
-        throw new Error("你沒有新增報廢紀錄的權限");
-      const invalidIndex = forms.findIndex((row) => formError(row));
+      if (editingId && !permissions.update) throw new Error("你沒有修改報廢紀錄的權限")
+      if (!editingId && !permissions.create) throw new Error("你沒有新增報廢紀錄的權限")
+      const invalidIndex = forms.findIndex((row) => formError(row))
       if (invalidIndex >= 0)
-        throw new Error(
-          `第 ${invalidIndex + 1} 筆：${formError(forms[invalidIndex])}`,
-        );
-      setSaving(true);
-      if (editingId) await updateWasteRecord(editingId, form);
-      else for (const row of forms) await createWasteRecord(row);
-      const count = editingId ? 1 : forms.length;
-      await load();
-      setForms([blank()]);
-      setEditingId(null);
-      setMessage(`已儲存 ${count} 筆`);
-      setTab("records");
+        throw new Error(`第 ${invalidIndex + 1} 筆：${formError(forms[invalidIndex])}`)
+      setSaving(true)
+      if (editingId) await updateWasteRecord(editingId, form)
+      else for (const row of forms) await createWasteRecord(row)
+      const count = editingId ? 1 : forms.length
+      await load()
+      setForms([blank()])
+      setEditingId(null)
+      setMessage(`已儲存 ${count} 筆`)
+      setTab("records")
     } catch (e) {
-      setMessage(errorMessage(e, "儲存失敗"));
+      setMessage(errorMessage(e, "儲存失敗"))
     } finally {
-      setSaving(false);
+      setSaving(false)
     }
-  };
+  }
   const edit = (r: WasteRecord) => {
-    if (!permissions.update) return;
-    setEditingId(r.id);
+    if (!permissions.update) return
+    setEditingId(r.id)
     setForms([
       {
         wasteDate: r.wasteDate,
@@ -117,22 +111,21 @@ export default function WastePage() {
         reason: r.reason ?? "報廢",
         note: r.note,
       },
-    ]);
-    setMessage("");
-    setTab("add");
-  };
+    ])
+    setMessage("")
+    setTab("add")
+  }
   const remove = async (r: WasteRecord) => {
-    if (!permissions.delete || !window.confirm("確定刪除這筆報廢紀錄？"))
-      return;
+    if (!permissions.delete || !window.confirm("確定刪除這筆報廢紀錄？")) return
     try {
-      await deleteWasteRecord(r.id);
-      await load();
-      setMessage("報廢紀錄已刪除");
+      await deleteWasteRecord(r.id)
+      await load()
+      setMessage("報廢紀錄已刪除")
     } catch (e) {
-      setMessage(errorMessage(e, "刪除失敗"));
+      setMessage(errorMessage(e, "刪除失敗"))
     }
-  };
-  const storeName = (id: string) => stores.find((s) => s.id === id)?.name ?? id;
+  }
+  const storeName = (id: string) => stores.find((s) => s.id === id)?.name ?? id
   const filtered = useMemo(
       () =>
         records.filter(
@@ -143,7 +136,7 @@ export default function WastePage() {
       [records, month, storeFilter],
     ),
     totalAmount = filtered.reduce((s, r) => s + r.totalCost, 0),
-    totalQuantity = filtered.reduce((s, r) => s + r.quantity, 0);
+    totalQuantity = filtered.reduce((s, r) => s + r.quantity, 0)
   return (
     <div>
       <PageHead
@@ -166,12 +159,9 @@ export default function WastePage() {
           <Panel title={editingId ? "修改報廢紀錄" : "新增報廢紀錄"}>
             <div className="space-y-4 p-4 sm:p-6">
               {forms.map((row, index) => {
-                const product = products.find((p) => p.id === row.productId);
+                const product = products.find((p) => p.id === row.productId)
                 return (
-                  <div
-                    key={index}
-                    className="rounded-lg border border-zinc-800 bg-transparent p-4"
-                  >
+                  <div key={index} className="rounded-lg border border-zinc-800 bg-transparent p-4">
                     <div className="mb-4 flex items-center justify-between">
                       <span className="text-sm font-medium text-white">
                         {editingId ? "修改資料" : `第 ${index + 1} 筆`}
@@ -179,11 +169,7 @@ export default function WastePage() {
                       {!editingId && forms.length > 1 && (
                         <button
                           type="button"
-                          onClick={() =>
-                            setForms((rows) =>
-                              rows.filter((_, i) => i !== index),
-                            )
-                          }
+                          onClick={() => setForms((rows) => rows.filter((_, i) => i !== index))}
                           className="rounded-md border border-red-500/40 px-3 py-2 text-red-400"
                         >
                           移除
@@ -196,18 +182,14 @@ export default function WastePage() {
                           className={inputClass}
                           type="date"
                           value={row.wasteDate}
-                          onChange={(e) =>
-                            patchForm(index, { wasteDate: e.target.value })
-                          }
+                          onChange={(e) => patchForm(index, { wasteDate: e.target.value })}
                         />
                       </Field>
                       <Field label="門市">
                         <select
                           className={inputClass}
                           value={row.storeId}
-                          onChange={(e) =>
-                            patchForm(index, { storeId: e.target.value })
-                          }
+                          onChange={(e) => patchForm(index, { storeId: e.target.value })}
                         >
                           <option value="">請選擇門市</option>
                           {stores.map((s) => (
@@ -221,21 +203,24 @@ export default function WastePage() {
                         <select
                           className={inputClass}
                           value={row.productId}
-                          onChange={(e) =>
-                            patchForm(index, { productId: e.target.value })
-                          }
+                          onChange={(e) => patchForm(index, { productId: e.target.value })}
                         >
                           <option value="">請選擇品項</option>
                           {products.map((p) => (
                             <option key={p.id} value={p.id}>
-                              {p.code}｜{p.name}｜{p.unit}｜成本{" "}
-                              {p.referenceCost}
+                              {p.code}｜{p.name}｜{p.unit}｜成本 {p.referenceCost}
                             </option>
                           ))}
                         </select>
                       </Field>
                       <Field label="用途">
-                        <select className={inputClass} value={row.reason} onChange={(e) => patchForm(index, { reason: e.target.value as WasteForm["reason"] })}>
+                        <select
+                          className={inputClass}
+                          value={row.reason}
+                          onChange={(e) =>
+                            patchForm(index, { reason: e.target.value as WasteForm["reason"] })
+                          }
+                        >
                           <option value="報廢">報廢</option>
                           <option value="員工餐">員工餐</option>
                           <option value="檢體">檢體</option>
@@ -243,18 +228,14 @@ export default function WastePage() {
                           <option value="測試用">測試用</option>
                         </select>
                       </Field>
-                      <Field
-                        label={`數量${product ? `（${product.unit}）` : ""}`}
-                      >
+                      <Field label={`數量${product ? `（${product.unit}）` : ""}`}>
                         <input
                           className={inputClass}
                           type="number"
                           min="0"
                           step="0.001"
                           value={row.quantity}
-                          onChange={(e) =>
-                            patchForm(index, { quantity: e.target.value })
-                          }
+                          onChange={(e) => patchForm(index, { quantity: e.target.value })}
                           placeholder="0"
                         />
                       </Field>
@@ -262,15 +243,13 @@ export default function WastePage() {
                         <input
                           className={inputClass}
                           value={row.note}
-                          onChange={(e) =>
-                            patchForm(index, { note: e.target.value })
-                          }
+                          onChange={(e) => patchForm(index, { note: e.target.value })}
                           placeholder="選填"
                         />
                       </Field>
                     </div>
                   </div>
-                );
+                )
               })}
             </div>
             {!editingId && (
@@ -288,46 +267,29 @@ export default function WastePage() {
                   <SecondaryButton
                     disabled={saving}
                     onClick={() => {
-                      setEditingId(null);
-                      setForms([blank()]);
-                      setMessage("");
+                      setEditingId(null)
+                      setForms([blank()])
+                      setMessage("")
                     }}
                   >
                     <X size={16} />
                     取消
                   </SecondaryButton>
                 )}
-                <PrimaryButton
-                  disabled={saving}
-                  onClick={() => void save()}
-                >
+                <PrimaryButton disabled={saving} onClick={() => void save()}>
                   <Save size={16} />
-                  {saving
-                    ? "儲存中…"
-                    : editingId
-                      ? "儲存修改"
-                      : `儲存 ${forms.length} 筆`}
+                  {saving ? "儲存中…" : editingId ? "儲存修改" : `儲存 ${forms.length} 筆`}
                 </PrimaryButton>
               </div>
             </div>
           </Panel>
-          <Panel
-            title="報廢成本（分析用）"
-            subtitle="不會再次加入總支出。"
-            className="h-fit"
-          >
+          <Panel title="報廢成本（分析用）" subtitle="不會再次加入總支出。" className="h-fit">
             <div className="space-y-3 p-5">
               {forms.map((row, index) => {
-                const p = products.find(
-                    (product) => product.id === row.productId,
-                  ),
-                  amount =
-                    (Number(row.quantity) || 0) * (p?.referenceCost ?? 0);
+                const p = products.find((product) => product.id === row.productId),
+                  amount = (Number(row.quantity) || 0) * (p?.referenceCost ?? 0)
                 return (
-                  <div
-                    key={index}
-                    className="border-b border-zinc-800 pb-3 last:border-0"
-                  >
+                  <div key={index} className="border-b border-zinc-800 pb-3 last:border-0">
                     <div className="text-xs text-zinc-500">
                       第 {index + 1} 筆 · {p?.name ?? "尚未選擇品項"}
                     </div>
@@ -335,7 +297,7 @@ export default function WastePage() {
                       {formatMoney(amount, 2)}
                     </div>
                   </div>
-                );
+                )
               })}
             </div>
           </Panel>
@@ -393,15 +355,11 @@ export default function WastePage() {
                       <td className="px-5 py-4 text-right">
                         {r.quantity} {r.unit}
                       </td>
-                      <td className="px-5 py-4 text-right">
-                        {formatMoney(r.unitCost, 2)}
-                      </td>
+                      <td className="px-5 py-4 text-right">{formatMoney(r.unitCost, 2)}</td>
                       <td className="px-5 py-4 text-right font-medium text-white">
                         {formatMoney(r.totalCost)}
                       </td>
-                      <td className="px-5 py-4 text-zinc-500">
-                        {r.note || "—"}
-                      </td>
+                      <td className="px-5 py-4 text-zinc-500">{r.note || "—"}</td>
                       <td className="px-5 py-4 text-right">
                         {permissions.update && (
                           <button
@@ -431,5 +389,5 @@ export default function WastePage() {
         </Panel>
       )}
     </div>
-  );
+  )
 }
