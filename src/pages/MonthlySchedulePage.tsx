@@ -9,6 +9,7 @@ import {
   inputClass,
 } from "../components/ui"
 import ScheduleExportPanel from "../components/ScheduleExportPanel"
+import ScheduleImportPanel from "../components/ScheduleImportPanel"
 import { useModulePermissions } from "../context/PermissionContext"
 import { getCurrentUser, type AppUser } from "../data/auth"
 import { getStores } from "../data/settings"
@@ -17,6 +18,7 @@ import {
   getSchedulePeople,
   getScheduleShifts,
   getSchedules,
+  importScheduleDays,
   saveSchedule,
   subscribeSchedules,
   type ScheduleForm,
@@ -926,6 +928,72 @@ export default function MonthlySchedulePage() {
               )}
             </Panel>
           </div>
+          {permissions.create && (
+            <Panel
+              className="mt-5"
+              title="上傳班表"
+              subtitle="各店可上傳 Excel（.xlsx）或 CSV 整月班表；先預覽，確認後才寫入。"
+            >
+              <ScheduleImportPanel
+                key={storeId}
+                storeName={stores.find((store) => store.id === storeId)?.name ?? "門市"}
+                month={month}
+                disabled={busy || !storeId || hasDrafts}
+                canOverwrite={permissions.update || permissions.delete}
+                downloadTemplate={async () => {
+                  const exporter = await import("../lib/scheduleExport")
+                  const storeName = stores.find((store) => store.id === storeId)?.name ?? "門市"
+                  const [file] = await exporter.createScheduleExcel(
+                    prepareScheduleExport(storeId, storeName, `${month}-01`, people, [], []),
+                  )
+                  return { ...file, name: file.name.replace("六星班表_", "六星班表範本_") }
+                }}
+                preview={async (file) => {
+                  const importer = await import("../lib/scheduleImport")
+                  const storeName = stores.find((store) => store.id === storeId)?.name ?? ""
+                  const parsed = await importer.readScheduleFile(file, month)
+                  const label = parsed.storeLabel.replace(/\s+/g, "")
+                  if (label && label !== storeName.replace(/\s+/g, ""))
+                    throw new Error(
+                      `檔案標題寫的是「${parsed.storeLabel}」，與目前選擇的門市「${storeName}」不同。請切換門市，或修改檔案第 2 列的標題。`,
+                    )
+                  const [freshRecords, freshPeople, freshSettings] = await Promise.all([
+                    getSchedules(),
+                    getSchedulePeople(),
+                    getScheduleDaySettings(storeId, parsed.month),
+                  ])
+                  setRecords(freshRecords)
+                  setPeople(freshPeople)
+                  return importer.buildScheduleImportPlan(
+                    parsed,
+                    storeId,
+                    freshPeople,
+                    freshRecords,
+                    freshSettings,
+                  )
+                }}
+                apply={async (plan, overwrite) => {
+                  setBusy(true)
+                  try {
+                    const result = await importScheduleDays(
+                      storeId,
+                      plan.days.filter((day) => overwrite || !day.overwrites),
+                    )
+                    const [freshRecords, freshSettings] = await Promise.all([
+                      getSchedules(),
+                      getScheduleDaySettings(storeId, month),
+                    ])
+                    setRecords(freshRecords)
+                    setDaySettings(freshSettings)
+                    setExportVersion((version) => version + 1)
+                    return result
+                  } finally {
+                    setBusy(false)
+                  }
+                }}
+              />
+            </Panel>
+          )}
           {permissions.view && permissions.export && (
             <Panel className="mt-5" title="匯出整月班表">
               <ScheduleExportPanel

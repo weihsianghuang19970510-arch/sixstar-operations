@@ -295,3 +295,151 @@ export function subscribeSchedules(callback: () => void): () => void {
   }
   return subscribeStorage(KEY, EVENT, callback)
 }
+
+export type ScheduleImportDay = {
+  date: string
+  closed: boolean
+  mealTime: string
+  entries: (
+    | { employeeId: string; kind: "shift"; startTime: string; endTime: string }
+    | { employeeId: string; kind: "leave"; leaveType: string }
+  )[]
+  existingRecordIds: string[]
+  existingSetting: { isClosed: boolean; mealTime: string } | null
+}
+export type ScheduleImportResult = { written: string[]; failed: string[] }
+
+/** Server-side store scope check: store accounts may only write their own store. */
+async function assertScheduleStoreAccess(storeId: string, action: "create" | "update") {
+  if (!supabaseConfigured || !supabase) return
+  const { data, error } = await supabase.rpc("can_access_store", {
+    p_store_id: storeId,
+    p_module_key: "schedule",
+    p_action_key: action,
+  })
+  // Row-level security still guards every write if the helper is unavailable.
+  if (!error && data === false)
+    throw new Error(
+      action === "create" ? "你只能上傳自己門市的班表" : "你沒有覆蓋這間門市既有排班的權限",
+    )
+}
+
+/**
+ * Writes previewed days one at a time. A day whose new rows fail is put back the
+ * way it was, so a partly broken file never leaves a day half replaced.
+ */
+export async function importScheduleDays(
+  storeId: string,
+  days: ScheduleImportDay[],
+): Promise<ScheduleImportResult> {
+  if (!storeId) throw new Error("請先選擇門市")
+  await assertScheduleStoreAccess(storeId, "create")
+  if (days.some((day) => day.existingRecordIds.length))
+    await assertScheduleStoreAccess(storeId, "update")
+  const { saveScheduleDaySetting } = await import("./scheduleDaySettings")
+  const shifts = supabaseConfigured && supabase ? await getScheduleShifts() : []
+  const result: ScheduleImportResult = { written: [], failed: [] }
+  for (const day of days) {
+    const previous = day.existingSetting
+    const settingChanged =
+      day.closed !== Boolean(previous?.isClosed) ||
+      Boolean(day.mealTime && day.mealTime !== previous?.mealTime)
+    const setting = {
+      storeId,
+      workDate: day.date,
+      isClosed: day.closed,
+      mealTime: day.mealTime || previous?.mealTime || "",
+    }
+    const leaveCode = (label: string) => leaveCodes[label] ?? "other"
+    if (supabaseConfigured && supabase) {
+      const client = supabase
+      let deleted = false
+      let settingSaved = false
+      try {
+        if (day.existingRecordIds.length) {
+          const { error } = await client
+            .from("schedules")
+            .update({ deleted_at: new Date().toISOString() })
+            .eq("store_id", storeId)
+            .in("id", day.existingRecordIds)
+          if (error) throw error
+          deleted = true
+        }
+        if (settingChanged) {
+          await saveScheduleDaySetting(setting, Boolean(previous))
+          settingSaved = true
+        }
+        if (day.entries.length) {
+          const { error } = await client.from("schedules").insert(
+            day.entries.map((entry) => ({
+              work_date: day.date,
+              store_id: storeId,
+              employee_id: entry.employeeId,
+              shift_id:
+                entry.kind === "shift"
+                  ? (shifts.find(
+                      (shift) =>
+                        shift.startTime === entry.startTime && shift.endTime === entry.endTime,
+                    )?.id ?? null)
+                  : null,
+              actual_start_time: entry.kind === "shift" ? entry.startTime : null,
+              actual_end_time: entry.kind === "shift" ? entry.endTime : null,
+              crosses_midnight: entry.kind === "shift" && entry.endTime < entry.startTime,
+              break_minutes: 0,
+              leave_type: entry.kind === "leave" ? leaveCode(entry.leaveType) : null,
+              note: "上傳班表",
+            })),
+          )
+          if (error) throw error
+        }
+        result.written.push(day.date)
+      } catch (cause) {
+        if (deleted)
+          await client
+            .from("schedules")
+            .update({ deleted_at: null })
+            .eq("store_id", storeId)
+            .in("id", day.existingRecordIds)
+        if (settingSaved)
+          await saveScheduleDaySetting(
+            { storeId, workDate: day.date, isClosed: false, mealTime: "", ...previous },
+            true,
+          ).catch(() => undefined)
+        const reason =
+          cause instanceof Error
+            ? cause.message
+            : String((cause as { message?: string })?.message ?? cause)
+        result.failed.push(`${day.date}：${reason}`)
+      }
+      continue
+    }
+    const records = readJSON<ScheduleRecord[]>(KEY, []).filter(
+      (record) => !day.existingRecordIds.includes(record.id),
+    )
+    const timestamp = nowISO()
+    for (const entry of day.entries) {
+      if (
+        records.some((row) => row.employeeId === entry.employeeId && row.scheduleDate === day.date)
+      )
+        continue
+      records.push({
+        id: createId("schedule"),
+        scheduleDate: day.date,
+        storeId,
+        employeeId: entry.employeeId,
+        shiftName: entry.kind === "leave" ? "休假" : "自訂時間",
+        startTime: entry.kind === "shift" ? entry.startTime : "",
+        endTime: entry.kind === "shift" ? entry.endTime : "",
+        isLeave: entry.kind === "leave",
+        leaveType: entry.kind === "leave" ? entry.leaveType : undefined,
+        note: "上傳班表",
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      })
+    }
+    if (settingChanged) await saveScheduleDaySetting(setting, Boolean(previous))
+    writeJSON(KEY, records, EVENT)
+    result.written.push(day.date)
+  }
+  return result
+}
