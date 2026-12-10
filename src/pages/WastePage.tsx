@@ -226,6 +226,7 @@ export default function WastePage() {
                           <option value="檢體">檢體</option>
                           <option value="瑕疵品">瑕疵品</option>
                           <option value="測試用">測試用</option>
+                          <option value="團膳用">團膳用</option>
                         </select>
                       </Field>
                       <Field label={`數量${product ? `（${product.unit}）` : ""}`}>
