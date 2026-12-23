@@ -1,3 +1,7 @@
+import QPurchaseFields from "../components/QPurchaseFields"
+import { getQItems, getQHistory } from "../data/qCatalog"
+import { qAmount, qBucket, normalizeQ, type QItem, type QHistory } from "../lib/qCatalog"
+import { countsAsFood, purchaseLabel } from "../lib/purchaseCosts"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Edit3, PackagePlus, Plus, Save, Search, Trash2, X } from "lucide-react"
 import {
@@ -53,7 +57,7 @@ const blank = (): PurchaseForm => ({
   purchaseUnitId: "box",
   note: "",
 })
-const qty = (n: number) => (Number.isInteger(n) ? String(n) : Number(n.toFixed(3)).toString())
+const qty = (n: number) => (Number.isInteger(n) ? String(n) : Number(n.toFixed(6)).toString())
 
 type Entry = PurchaseForm & { linked?: boolean }
 
@@ -62,13 +66,18 @@ function CostTotals({ totals }: { totals: ReturnType<typeof costBreakdown> }) {
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-live="polite">
       {([
         ["進貨合計", totals.purchaseTotal],
-        ["食材成本", totals.foodCost],
-        ["包材成本", totals.packagingCost],
-        ["其他進貨", totals.otherPurchases],
+        ["便當成本（含餐點包材）", totals.foodCost],
+        ["純食材", totals.pureFoodCost],
+        ["餐點包材", totals.mealPackaging],
+        ["飲品", totals.drinkCost],
+        ["飲品包材", totals.drinkPackaging],
+        ["營運及其他", totals.operatingPurchases],
+        ...(totals.packagingCost>totals.mealPackaging
+          ? [["舊單包材", Number((totals.packagingCost-totals.mealPackaging).toFixed(2))] as const] : []),
       ] as const).map(([label, value]) => (
         <div key={label} className="min-w-0 rounded-md border border-zinc-800 bg-black p-3">
           <div className="text-xs text-zinc-400">{label}</div>
-          <div className={`mt-1 break-words text-base font-semibold tabular-nums ${label === "食材成本" ? "text-amber-300" : "text-white"}`}>
+          <div className={`mt-1 break-words text-base font-semibold tabular-nums ${label.startsWith("便當成本") ? "text-amber-300" : "text-white"}`}>
             {formatMoney(value, Number.isInteger(value) ? 0 : 2)}
           </div>
         </div>
@@ -102,6 +111,28 @@ export default function PurchasesPage() {
   const [expected, setExpected] = useState("")
   const [, setMessage] = useSystemNoticeState()
   const saving = useRef(false)
+  const [items,setItems] = useState<QItem[]>([])
+  const [qError,setQError] = useState("")
+  const [history,setHistory] = useState<{key:string; rows:QHistory[]}>({key:"",rows:[]})
+  const storeKey=entries[0].storeId
+  const vendorKey=entries[0].category==="q_catalog" ? entries[0].supplierId : ""
+  const recent = history.key===storeKey+"/"+vendorKey ? history.rows : []
+  useEffect(()=>{
+    let keep=true
+    if (tab==="add") void getQItems().then(data=>{
+      if(keep){setItems(data);setQError(data.length?"":"尚無啟用的 Q 碼品項")}
+    }).catch(e=>{if(keep)setQError(errorMessage(e,"無法讀取 Q 碼"))})
+    return ()=>{keep=false}
+  },[revision,tab])
+  useEffect(()=>{
+    let keep=true
+    if (storeKey && vendorKey && tab==="add") {
+      void getQHistory(storeKey,vendorKey).then(list=>{
+        if (keep) setHistory({key:storeKey+"/"+vendorKey,rows:list})
+      }).catch(()=>{ if(keep) setHistory({key:"",rows:[]}) })
+    }
+    return ()=>{keep=false}
+  },[storeKey,vendorKey,revision,tab])
 
   useEffect(() => {
     let mounted = true
@@ -137,15 +168,19 @@ export default function PurchasesPage() {
   const categoryLabel = (id: string) =>
     settings?.purchaseCategoryDefinitions.find((c) => c.id === id)?.name ?? PURCHASE_CATEGORY_LABELS[id] ?? id
   const categories = settings?.purchaseCategoryDefinitions.map((c) => c.id) ?? []
+  const qCategories = [...new Set(records.map(r=>r.qCategory).filter((v):v is string=>!!v))].sort((a,b)=>a.localeCompare(b,"zh-TW"))
+  const labelFor = (r:PurchaseRecord) => r.qCategory || categoryLabel(r.category)
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase()
+    const q = normalizeQ(search)
     return records.filter((r) =>
       (!month || r.purchaseDate.startsWith(month)) &&
       (!storeFilter || r.storeId === storeFilter) &&
-      (!categoryFilter || r.category === categoryFilter) &&
-      (!bucketFilter || (settings && postedBucket(r, settings) === bucketFilter)) &&
-      (!q || [r.supplierName, r.productName, r.note, storeName(r.storeId), categoryLabel(r.category)]
-        .some((value) => value?.toLowerCase().includes(q))),
+      (!categoryFilter || (r.qCode ? "q/"+r.qCategory : r.category) === categoryFilter) &&
+      (!bucketFilter || (settings && (bucketFilter==="included" ? countsAsFood(r,settings) :
+        bucketFilter==="operations" ? postedBucket(r,settings)==="other" && !["飲品","飲品包材"].includes(r.qKind??"") :
+        postedBucket(r,settings)===bucketFilter || r.qKind===bucketFilter))) &&
+      (!q || [r.supplierName,r.receiptId,r.productCode,r.productName,r.qDetail,r.qKind,r.note,storeName(r.storeId),labelFor(r)]
+        .some((value) => value && normalizeQ(value).includes(q))),
     )
   }, [records, search, stores, settings, month, storeFilter, categoryFilter, bucketFilter])
 
@@ -163,10 +198,29 @@ export default function PurchasesPage() {
     setEntries((prev) => prev.map((row, j) => j === i ? { ...row, ...fields } : row))
   }
   const first = entries[0]
-  const rows = entries.map((entry) => entry.linked
-    ? { ...entry, supplierId: first.supplierId, storeId: first.storeId, purchaseDate: first.purchaseDate }
+  const legacy = !!original && !original.qCode && original.category!=="company"
+  const rows = entries.map(entry=>entry.linked
+    ? {...entry,category:first.category,supplierId:first.supplierId,storeId:first.storeId,purchaseDate:first.purchaseDate}
     : entry)
-  const firstVendor = suppliers.find((s) => s.id === first.supplierId)
+  const firstVendor = suppliers.find(s=>s.id===first.supplierId)
+  const vendors = suppliers.filter(s=>legacy ? supplierMatches(s,first.category)
+    : !original || s.categories.includes("company")===(original.category==="company"))
+  const changeVendor = (id:string) => {
+    if (legacy || original) { patch(0,{supplierId:id});return }
+    if (entries.some(r=>r.productId||r.qCode||r.qQuery||r.note||r.quantity) &&
+      !window.confirm("更換供應商會清除已輸入的明細，確定要更換？"))return
+    const vendor=suppliers.find(s=>s.id===id)
+    setEntries([{ ...blank(),purchaseDate:first.purchaseDate,storeId:first.storeId,supplierId:id,
+      category: !vendor ? "" : vendor.categories.includes("company") ? "company" : "q_catalog" }])
+    setSaveError("")
+    setExpected("")
+  }
+  const addLine = () => {
+    if (original || !firstVendor || !first.storeId || !first.category) return
+    setEntries(prev=>[...prev,{...blank(),linked:true,category:first.category}])
+    setSaveError("")
+    requestAnimationFrame(()=>document.getElementById("purchase-q-"+rows.length)?.focus())
+  }
   const lines = rows.map((row) => {
     const product = products.find((p) => p.id === row.productId)
     const units = product ? getProductPurchaseUnits(product, rules) : []
@@ -176,23 +230,33 @@ export default function PurchasesPage() {
     const factor = (historical ? original?.conversionFactor : undefined) ?? unit?.factorToCostUnit ?? 0
     const price = (historical ? original?.unitCost : undefined) ?? product?.referenceCost ?? 0
     const convertedQuantity = (Number(row.quantity) || 0) * factor
-    const amount = row.category === "company"
-      ? Math.round(convertedQuantity * price * 100) / 100 : Number(row.amount) || 0
-    return { category: row.category, costBucket: draftBucket(row.category, rules, original),
-      amount: row.category ? Math.max(0, amount) : 0, product, units, unit, convertedQuantity }
+    const isQ=row.category==="q_catalog"
+    const item = isQ ? items.find(q=>q.code===row.qCode) : undefined
+    const keep=original?.qCode && original.qCode===row.qCode
+    const qKind=keep ? original?.qKind : item?.kind
+    const qCategory=keep ? original?.qCategory : item?.category
+    const amount=isQ ? qAmount(row.quantity,row.qPrice) : row.category==="company"
+      ? Math.round(convertedQuantity*price*100)/100 : Number(row.amount)||0
+    return {category:row.category,costBucket:isQ ? qBucket(qKind) : draftBucket(row.category,rules,original),
+      qKind,qCategory,item,amount:row.category?Math.max(0,amount):0,product,units,unit,convertedQuantity}
   })
-  const totals = costBreakdown(lines.map(({category,costBucket,amount})=>({category,costBucket,amount})), rules)
+  const totals=costBreakdown(lines.map(({category,costBucket,amount,qKind,qCategory})=>({category,costBucket,amount,qKind,qCategory})),rules)
   const diff = Math.round(Number(expected) * 100) - Math.round(totals.purchaseTotal * 100)
-  const mismatched = rows.length > 1 && !!expected && (Number(expected) <= 0 || diff !== 0)
+  const mismatched = !!expected && (Number(expected) <= 0 || diff !== 0)
   const sameVendor = (r: Entry) => !!original && original.category === r.category &&
     (original.supplierId ?? "") === r.supplierId
   const formError = (row: Entry, i: number) => {
     if (!row.purchaseDate || !row.storeId) return "請選擇日期及門市"
-    if (!row.category) return "請選擇分類"
-    if (row.linked && !firstVendor?.categories.includes(row.category))
-      return "此供應商不適用原分類，請重新選擇"
-    if (!sameVendor(row) && !suppliers.some((s) => s.id === row.supplierId && supplierMatches(s, row.category)))
-      return "請選擇此分類已啟用的供應商"
+    if (!row.category || (!sameVendor(row) && !firstVendor)) return "請選擇供應商"
+    if (row.category==="q_catalog") {
+      if (!row.qCode || !(lines[i].item || original?.qCode===row.qCode)) return "請從提示清單選擇有效的 Q 碼"
+      if (!row.quantity || Number(row.quantity)<=0) return "請填寫大於零的數量"
+      if (!row.qUnit?.trim()) return "請選擇單位"
+      if (!row.qPrice || Number(row.qPrice)<=0) return "請填寫大於零的單價"
+      if (!lines[i].amount) return "請檢查小計，數量最多四位小數，單價最多六位小數"
+      return ""
+    }
+    if (!sameVendor(row) && !suppliers.some(s=>s.id===row.supplierId&&supplierMatches(s,row.category))) return "請確認供應商"
     if (row.category === "company") {
       if (!lines[i].product || !lines[i].unit) return "請選擇公司品項和單位"
       if (!(Number(row.quantity) > 0)) return "數量必須大於 0"
@@ -228,7 +292,7 @@ export default function PurchasesPage() {
       setLoading(true)
       setTab("records")
       setRevision((n) => n + 1)
-      const changed = saved.some((r, i) => r.costBucket && r.costBucket !== lines[i].costBucket)
+      const changed = saved.some((r, i) => r.costBucket && (r.costBucket !== lines[i].costBucket || r.qKind !== lines[i].qKind))
       setMessage(changed ? "已儲存，分類設定剛更新，請核對成本歸屬" : `已儲存 ${saved.length} 筆進貨`)
     } catch (e) {
       setSaveError(errorMessage(e, "進貨儲存失敗"))
@@ -249,6 +313,7 @@ export default function PurchasesPage() {
       supplierId: r.supplierId ?? suppliers.find((s) => s.name === r.supplierName)?.id ?? "",
       productId: r.productId ?? "", amount: r.category === "company" ? "" : String(r.amount),
       quantity: r.quantity == null ? "" : String(r.quantity),
+      qCode:r.qCode, qUnit:r.unit, qPrice:r.qUnitPrice==null ? "" : String(r.qUnitPrice),
       purchaseUnitId: r.purchaseUnitId ?? units.find((u) => u.label === r.unit)?.unitId ?? "",
       note: r.note,
     }])
@@ -258,7 +323,7 @@ export default function PurchasesPage() {
     document.getElementById("purchase-top")?.scrollIntoView({ block: "start" })
   }
   const remove = async (r: PurchaseRecord) => {
-    if (!permissions.delete || !window.confirm(`刪除 ${r.purchaseDate} 的${categoryLabel(r.category)}進貨 ${formatMoney(r.amount, 2)}？`)) return
+    if (!permissions.delete || !window.confirm(`刪除 ${r.purchaseDate} 的${labelFor(r)}進貨 ${formatMoney(r.amount, 2)}？`)) return
     try {
       await deletePurchase(r.id)
       setRevision((n) => n + 1)
@@ -278,95 +343,63 @@ export default function PurchasesPage() {
         ]} />
       {tab === "add" ? (
         <Panel className="mt-5" title={original ? "修改進貨紀錄" : "新增進貨紀錄"}
-          subtitle={original ? "變更分類才會套用最新成本規則。" : "先選分類，再選供應商。同張單含不同類別時，可按「同單拆分類」分開填金額。"}>
+          subtitle={legacy ? "舊單沿用原歸屬，只有改分類時才套用舊單分類設定。" : original ? "修改數量與單價會保留原單成本歸屬。更換品項才套用新設定。" : "選供應商後依驗收單逐筆輸入。卜蜂沿用公司品號，其餘供應商可搜尋全部啟用的 Q 碼。"}>
           <fieldset disabled={busy} className="min-w-0 space-y-4 p-3 sm:p-5">
-            {rows.map((row, index) => {
-              const { product, units, unit, convertedQuantity, amount, costBucket } = lines[index]
-              const update = (fields: Partial<Entry>) => patch(index, fields)
-              const options = suppliers.filter((s) => supplierMatches(s, row.category))
-              const valid = options.some((s) => s.id === row.supplierId)
-              const choices = rules.purchaseCategoryDefinitions.filter((c) =>
-                (c.active || c.id === original?.category) &&
-                (!row.linked || firstVendor?.categories.includes(c.id)))
+            <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              <Field label="日期">
+                <input className={inputClass+" min-w-0"} type="date" value={first.purchaseDate}
+                  onChange={e=>patch(0,{purchaseDate:e.target.value})} />
+              </Field>
+              <Field label="門市">
+                <select className={inputClass} value={first.storeId} onChange={e=>patch(0,{storeId:e.target.value})}>
+                  <option value="">請選擇門市</option>
+                  {stores.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
+                </select>
+              </Field>
+              {legacy && <Field label="原單分類">
+                <select className={inputClass} value={first.category} onChange={e=>{
+                  const category=e.target.value
+                  patch(0,{category,supplierId:firstVendor && supplierMatches(firstVendor,category)?first.supplierId:""})
+                }}>
+                  {rules.purchaseCategoryDefinitions.filter(c=>c.id!=="company" && (c.active||c.id===original?.category)).map(c=>
+                    <option key={c.id} value={c.id}>{c.name} · {bucketNames[draftBucket(c.id,rules,original)]}</option>)}
+                </select>
+              </Field>}
+              <Field label="供應商">
+                <select className={inputClass} value={first.supplierId} onChange={e=>changeVendor(e.target.value)}>
+                  <option value="">請選擇供應商</option>
+                  {sameVendor(first) && original && !vendors.some(v=>v.id===first.supplierId) && first.supplierId &&
+                    <option value={first.supplierId}>{original.supplierName}（原紀錄）</option>}
+                  {vendors.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
+                </select>
+              </Field>
+            </div>
+            {first.category==="q_catalog" && qError &&
+              <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-amber-300">{qError}
+                <SecondaryButton onClick={()=>setRevision(n=>n+1)}>重讀品項</SecondaryButton>
+              </div>}
+            {first.category && rows.map((row,index)=>{
+              const {product,units,unit,convertedQuantity,amount,costBucket,item}=lines[index]
+              const update=(fields:Partial<Entry>)=>patch(index,fields)
               return (
-                <section key={index} className="rounded-lg border border-zinc-800 p-4">
-                  <div className="mb-4 flex flex-wrap items-center gap-3 text-sm">
-                    <span className="font-medium text-white">{original ? "修改資料" : `第 ${index + 1} 筆`}</span>
-                    {row.category && (
-                      <span className={`rounded-md px-2 py-1 text-xs ${costBucket === "food"
-                        ? "bg-amber-400/10 text-amber-300" : "bg-zinc-800 text-zinc-200"}`}>
-                        {costBucket === "food" ? "納入食材成本" : bucketNames[costBucket] + " · 不計食材"}
-                      </span>
-                    )}
-                    {index > 0 && (
-                      <button type="button" className="ml-auto min-h-10 px-2 text-red-400"
-                        onClick={() => { setEntries((prev) => prev.filter((_, i) => i !== index)); if (rows.length === 2) setExpected("") }}>移除</button>
-                    )}
+                <section key={index} className="rounded-lg border border-zinc-800 p-3 sm:p-4">
+                  <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
+                    <span className="font-medium text-white">{row.category==="company"?"卜蜂品項":legacy?"原單明細":"驗收品項"}　{index+1}</span>
+                    {row.category!=="q_catalog" && <span className="text-xs text-amber-300">{bucketNames[costBucket]}</span>}
+                    {rows.length>1 && <button type="button" className="ml-auto min-h-10 px-2 text-red-400"
+                      onClick={()=>{
+                        setEntries(prev=>prev.filter((_,i)=>i!==index).map((r,i)=>i?r:{
+                          ...r,linked:false,supplierId:first.supplierId,storeId:first.storeId,purchaseDate:first.purchaseDate,category:first.category
+                        }))
+                        setSaveError("")
+                      }}>移除</button>}
                   </div>
-                  <div className="grid gap-4 md:grid-cols-2">
-                    {row.linked ? (
-                      <div className="text-sm text-zinc-300 md:col-span-2">
-                        同單 · {first.purchaseDate}　{storeName(first.storeId)}　{firstVendor?.name}
-                      </div>
-                    ) : (
-                      <>
-                    <Field label="日期">
-                      <input
-                        className={inputClass}
-                        type="date"
-                        value={row.purchaseDate}
-                        onChange={(e) => update({ purchaseDate: e.target.value })}
-                      />
-                    </Field>
-                    <Field label="門市">
-                      <select
-                        className={inputClass}
-                        value={row.storeId}
-                        onChange={(e) => update({ storeId: e.target.value })}
-                      >
-                        <option value="">請選擇門市</option>
-                        {stores.map((store) => (
-                          <option key={store.id} value={store.id}>
-                            {store.name}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                      </>
-                    )}
-                    <Field label="分類">
-                      <select className={inputClass} value={choices.some((c) => c.id === row.category) ? row.category : ""}
-                        onChange={(e) => {
-                          const category = e.target.value
-                          const keep = suppliers.some((s) => s.id === row.supplierId && supplierMatches(s, category))
-                          update({ category, supplierId: keep ? row.supplierId : "",
-                            productId: "", quantity: "", purchaseUnitId: "",
-                            amount: category === "company" ? "" : row.amount })
-                        }}>
-                        <option value="">請選擇分類</option>
-                        {choices.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name} · {bucketNames[draftBucket(c.id, rules, original)]}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                    {!row.linked && (
-                      <Field label="供應商">
-                        <select className={inputClass} value={row.supplierId} disabled={!row.category}
-                          onChange={(e) => update({ supplierId: e.target.value })}>
-                          <option value="">{row.category ? "請選擇供應商" : "請先選擇分類"}</option>
-                          {sameVendor(row) && !valid && original && (
-                            <option value={row.supplierId}>{original.supplierName}（原紀錄）</option>
-                          )}
-                          {options.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                        </select>
-                        {row.category && !options.length && !sameVendor(row) && (
-                          <span className="mt-1 block text-xs text-amber-300">請至「設定 → 成本」為供應商勾選此分類。</span>
-                        )}
-                      </Field>
-                    )}
-                    {row.category === "company" ? (
+                  <div className="grid min-w-0 gap-4 md:grid-cols-2">
+                    {row.category==="q_catalog" ? (
+                      <QPurchaseFields index={index} items={items} row={row} item={item} original={original}
+                        recent={recent} units={rules.unitDefinitions.filter(u=>u.active).map(u=>u.name)}
+                        update={update} onNext={original?undefined:addLine}/>
+                    ) : row.category==="company" ? (
                       <>
                         <Field label="公司品項" wide>
                           <select
@@ -453,29 +486,20 @@ export default function PurchasesPage() {
                       </Field>
                     )}
                     <Field label="備註" wide>
-                      <textarea className={`${inputClass} h-auto min-h-16 py-2`} value={row.note} placeholder="選填"
-                        onChange={(e) => update({ note: e.target.value })} />
+                      <input className={inputClass} value={row.note} placeholder={["Q30099","Q60099"].includes(row.qCode??"")?"請註明實際品名及規格":"選填"}
+                        onChange={e=>update({note:e.target.value})} />
                     </Field>
                   </div>
                 </section>
               )
             })}
-            {!original && (
-              <div className="flex flex-wrap gap-2">
-                <PrimaryButton disabled={!firstVendor || firstVendor.categories.length < 2 || !first.storeId || !first.category}
-                  onClick={() => setEntries((prev) => [...prev, { ...blank(), linked: true }])}>
-                  <Plus size={16} />同單拆分類
-                </PrimaryButton>
-                <SecondaryButton onClick={() => setEntries((prev) => [...prev, {
-                  ...blank(), purchaseDate: first.purchaseDate, storeId: first.storeId,
-                  category: first.category, supplierId: first.supplierId,
-                }])}>
-                  <Plus size={16} />新增另一筆
-                </SecondaryButton>
-              </div>
+            {!original && first.category && (
+              <PrimaryButton disabled={!firstVendor||!first.storeId} onClick={addLine}>
+                <Plus size={16}/>同單新增品項
+              </PrimaryButton>
             )}
-            <CostTotals totals={totals} />
-            {!original && rows.length > 1 && (
+            {first.category && <CostTotals totals={totals} />}
+            {!original && first.category && (
               <div className="flex flex-wrap items-end gap-3">
                 <Field label="核對總額（選填）">
                   <input type="number" inputMode="decimal" min="0" step="0.01" value={expected}
@@ -491,7 +515,7 @@ export default function PurchasesPage() {
             {saveError && <div role="alert" className="text-sm text-red-300">{saveError}</div>}
             <div className="flex flex-wrap justify-end gap-3">
               {original && <SecondaryButton onClick={() => { clearForm(); setTab("records") }}><X size={16} />取消</SecondaryButton>}
-              <PrimaryButton disabled={busy || mismatched || rows.some((r) => r.linked && (!firstVendor || !first.category || !firstVendor.categories.includes(r.category)))}
+              <PrimaryButton disabled={busy || mismatched || !first.category || (first.category==="q_catalog" && !!qError)}
                 onClick={() => void save()}>
                 <Save size={16} />{busy ? "儲存中…" : original ? "儲存修改" : `儲存 ${rows.length} 筆`}
               </PrimaryButton>
@@ -510,7 +534,7 @@ export default function PurchasesPage() {
                 className={`${inputClass} pl-11`}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="搜尋供應商、品項、門市、備註..."
+                placeholder="搜尋 Q 碼、品名、細項或供應商"
               />
             </div>
             <input
@@ -537,6 +561,7 @@ export default function PurchasesPage() {
               onChange={(e) => setCategoryFilter(e.target.value)}
             >
               <option value="">所有分類</option>
+              {qCategories.map(c=><option key={c} value={"q/"+c}>Q 碼 · {c}</option>)}
               {categories.map((c) => (
                 <option key={c} value={c}>
                   {categoryLabel(c)}
@@ -546,7 +571,7 @@ export default function PurchasesPage() {
           </div>
           <div className="space-y-3 px-4 py-4 sm:px-5">
             <div className="flex flex-wrap items-center gap-2">
-              {([["", "全部"], ["food", "食材"], ["packaging", "包材"], ["other", "其他進貨"]] as const).map(([key, name]) => (
+              {([["","全部"],["included","便當成本"],["food","純食材"],["packaging","包材"],["飲品","飲品"],["飲品包材","飲品包材"],["operations","營運及其他"]] as const).map(([key, name]) => (
                 <button key={key} type="button" aria-pressed={bucketFilter === key}
                   onClick={() => setBucketFilter(key)}
                   className={`min-h-10 rounded-md border px-3 text-sm ${bucketFilter === key ? "border-zinc-300 text-white" : "border-zinc-800 text-zinc-400"}`}>{name}</button>
@@ -567,16 +592,16 @@ export default function PurchasesPage() {
                 <li key={r.id} className="space-y-2 px-4 py-3">
                   <div className="flex flex-wrap justify-between gap-1 text-xs text-zinc-400">
                     <span>{r.purchaseDate} · {storeName(r.storeId)}</span>
-                    <span>{bucketNames[postedBucket(r, rules)]}</span>
+                    <span>{purchaseLabel(r,rules)}</span>
                   </div>
                   <div className="flex flex-wrap items-baseline justify-between gap-2 text-white">
-                    <span className="break-words text-sm">{categoryLabel(r.category)} · {r.supplierName}</span>
+                    <span className="break-words text-sm">{labelFor(r)}{r.qDetail && " / "+r.qDetail} · {r.supplierName}</span>
                     <span className="font-medium tabular-nums">{formatMoney(r.amount, 2)}</span>
                   </div>
                   {r.productName && (
                     <p className="break-words text-sm text-zinc-300">
-                      {r.productName}　{r.quantity}{r.unit}
-                      {r.convertedQuantity != null && `（換算 ${qty(r.convertedQuantity)}${products.find((p) => p.id === r.productId)?.unit ?? ""}）`}
+                      {r.qCode} {r.productName}　{r.quantity}{r.unit}{r.qUnitPrice!=null && " × "+r.qUnitPrice+" 元"}
+                      {r.convertedQuantity != null && `（換算 ${qty(r.convertedQuantity)}${r.costUnit ?? products.find((p) => p.id === r.productId)?.unit ?? ""}）`}
                     </p>
                   )}
                   {r.note && <p className="whitespace-pre-wrap break-words text-xs leading-5 text-zinc-400">{r.note}</p>}
@@ -599,7 +624,7 @@ export default function PurchasesPage() {
                   <tr>
                     <th className="w-28 px-4 py-4">日期</th>
                     <th className="w-32 px-4 py-4">門市</th>
-                    <th className="w-28 px-4 py-4">分類</th>
+                    <th className="w-44 px-4 py-4">分類</th>
                     <th className="w-72 px-4 py-4">品項 / 供應商</th>
                     <th className="px-5 py-4 text-right">進貨數量</th>
                     <th className="px-5 py-4 text-right">換算後</th>
@@ -617,12 +642,12 @@ export default function PurchasesPage() {
                       <td className="whitespace-nowrap px-4 py-4 text-zinc-200">
                         {storeName(r.storeId)}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-4">
+                      <td className="break-words px-4 py-4">
                         <span className="inline-flex items-center gap-2 text-zinc-300">
                           <PackagePlus size={14} className="text-white" />
-                          {categoryLabel(r.category)}
+                          {labelFor(r)}
                         </span>
-                        <div className="mt-1 text-xs text-zinc-400">{bucketNames[postedBucket(r, rules)]}</div>
+                        <div className="mt-1 text-xs text-zinc-400">{purchaseLabel(r,rules)}{r.qDetail && " · "+r.qDetail}</div>
                       </td>
                       <td className="break-words px-4 py-4 text-zinc-200">
                         {r.productName ? (
@@ -630,7 +655,7 @@ export default function PurchasesPage() {
                             <div>
                               {r.productCode}｜{r.productName}
                             </div>
-                            <div className="mt-1 text-xs text-zinc-600">{r.supplierName}</div>
+                            <div className="mt-1 text-xs text-zinc-400">{r.supplierName}{r.qUnitPrice!=null && " · 單價 "+r.qUnitPrice+" 元"}</div>
                           </>
                         ) : (
                           r.supplierName
