@@ -210,7 +210,7 @@ function addAnalysisSheet(
   table.commit()
   headers.forEach((header, index) => {
     const column = sheet.getColumn(index + 1)
-    column.width = ["日期", "門市"].includes(header) ? 17 : header === "分類 / 項目" ? 28 : 16
+    column.width = ["日期", "門市"].includes(header) ? 17 : header === "分類 / 項目" ? 40 : 16
     column.alignment = { vertical: "middle", horizontal: index < 2 ? "left" : "right" }
     if (percentColumns.includes(header)) column.numFmt = "0.0%"
     else if (header.includes("工時")) column.numFmt = '0.0" 小時"'
@@ -478,7 +478,7 @@ function addOperationalAnalysis(
     for (const [source, field, amount, type] of [
       [purchases, "分類", "金額", "進貨分類"],
       [purchases, "供應商", "金額", "進貨供應商"],
-      [purchases, "品號與品項", "金額", "進貨品項"],
+      [purchases, columnIndex(purchases,"品號與品項")>=0?"品號與品項":"品項", "金額", "進貨品項"],
       [purchases, "成本歸屬", "金額", "成本歸屬"],
       [purchases, "分類細項", "金額", "分類細項"],
       [variable, "分類", "金額", "變動成本分類"],
@@ -559,6 +559,8 @@ function addCellChart(
 }
 
 function detailColumnWidth(header: string) {
+  if (["進貨單號","品號與品項"].includes(header)) return 42
+  if (["分類細項","分類","進貨單價","換算係數","成本歸屬"].includes(header)) return 22
   if (["備註", "其他說明", "支出內容", "品項", "支援門市"].includes(header)) return 30
   if (["門市", "供應商", "主要門市", "員工", "姓名"].includes(header)) return 20
   if (["日期", "月份"].includes(header)) return 13
@@ -643,6 +645,8 @@ function addDetailSheet(
     }
     if (MONEY_HEADERS.has(header)) column.numFmt = '"$"#,##0.00;[Red]("$"#,##0.00);-'
     if (["數量", "換算後數量", "工時", "成本倍數"].includes(header)) column.numFmt = "#,##0.00"
+    if (source.name==="進貨紀錄" && ["數量","換算後數量","換算係數","進貨單價"].includes(header))
+      column.numFmt = "#,##0.00####"
     if (header === percentHeader) {
       column.numFmt = "0.0%"
       column.width = 18

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { getQItems, saveQItem } from "../data/qCatalog"
+import { exportQWorkbook } from "../lib/qItemWorkbook"
 import { errorMessage } from "../lib/errors"
 import { metricUnit, normalizeQ, qKinds, qSearch, qUnits, type QConversion, type QItem } from "../lib/qCatalog"
 import type { Supplier, QKind } from "../types/domain"
@@ -30,8 +31,8 @@ function prepare(item:QItem):QItem {
     detail:item.detail.trim(), default_unit:item.default_unit.trim()}
 }
 
-export default function QCatalogSettings({suppliers,editable,units}:{
-  suppliers:Supplier[];editable:boolean;units:string[]
+export default function QCatalogSettings({suppliers,editable,units,canExport}:{
+  suppliers:Supplier[];editable:boolean;units:string[];canExport:boolean
 }) {
   const [items,setItems]=useState<QItem[]>([])
   const [query,setQuery]=useState("")
@@ -95,6 +96,13 @@ export default function QCatalogSettings({suppliers,editable,units}:{
         <span className="text-emerald-300">納入便當成本 {active.filter(r=>included(r.kind)).length} 碼</span>
         <span>停用 {items.filter(r=>!r.is_active&&r.name).length} 碼</span>
         <span>空白保留 {items.filter(r=>!r.name).length} 碼</span>
+        {canExport && !draft && <SecondaryButton className="ml-auto" disabled={busy || !items.length} onClick={async()=>{
+          setBusy(true)
+          setError("")
+          try { await exportQWorkbook(items,suppliers) }
+          catch(e){setError(errorMessage(e,"無法匯出品項"))}
+          finally{setBusy(false)}
+        }}>{busy ? "匯出中…" : "匯出全部 Q 碼 Excel"}</SecondaryButton>}
       </div>}
       {notice && <p role="status" className="text-sm text-emerald-300">{notice}</p>}
       <div id="q-list-editor" className="scroll-mt-28">

@@ -565,7 +565,7 @@ export default function SettingsPage({
   }
   const removePurchaseCategory = (id: string, name: string) => {
     if (suppliers.some((s) => s.categories.includes(id))) {
-      setMessage("此分類仍有供應商使用。可取消「啟用」保留舊單，或先移除供應商關聯並儲存。")
+      setMessage("此分類仍有原供應商關聯，請保留原分類以便查詢舊單。")
       return
     }
     if (!window.confirm(`確定刪除未使用的進貨分類「${name}」？`)) return
@@ -1580,7 +1580,7 @@ export default function SettingsPage({
 
       {tab === "finance" && (
         <div className="mt-5 grid gap-5 xl:grid-cols-2">
-          <QCatalogSettings suppliers={suppliers} editable={managementPermissions.update}
+          <QCatalogSettings suppliers={suppliers} editable={managementPermissions.update} canExport={managementPermissions.export}
             units={settings.unitDefinitions.filter(u=>u.active).map(u=>u.name)} />
           <details className="min-w-0 rounded-lg border border-zinc-800">
             <summary className="cursor-pointer px-5 py-4 text-sm text-zinc-300">舊單分類與公司進貨規則</summary>
