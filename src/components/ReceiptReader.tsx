@@ -1,7 +1,7 @@
 import {useModulePermissions} from "../context/PermissionContext"
 import {saveQItem} from "../data/qCatalog"
 import {words,labelKey} from "../lib/receiptMatch"
-import {isReceiptNote,readLine,receiptLines,review,type ReadLine} from "../lib/receiptMatch"
+import {yellowSheet,quantityHint,rankItems,isReceiptNote,readLine,receiptLines,review,type ReadLine} from "../lib/receiptMatch"
 import {useState, useRef, useEffect} from "react"
 import {qSearch,qUnits,type QItem,type QHistory} from "../lib/qCatalog"
 import type {Product,SystemSettings} from "../types/domain"
@@ -97,6 +97,16 @@ export default function ReceiptReader({supplierId,supplierName,onLinked,company,
  const [diagnostic,setDiagnostic]=useState("")
  const [status,setStatus]=useState("")
  const [working,setWorking]=useState(false)
+ const [yellow,setYellow]=useState(false)
+ const memoryKey=(s:string)=>"receipt:v1:"+supplierId+":"+labelKey(s)
+ function remembered(s:string){try{return localStorage.getItem(memoryKey(s))||""}catch{return ""}}
+ function remember(){
+   for(const row of sheet??[]){
+     const name=row.scanName??readLine(row.source).name
+     if(!row.chosen||!name||name.length>40||/^Q?\d+$/i.test(name))continue
+     try{localStorage.setItem(memoryKey(name),row.name)}catch{return}
+   }
+ }
  const [crop,setCrop]=useState<number[]|null>(null)
  const anchor=useRef<number[]|null>(null)
  function point(el:HTMLElement,x:number,y:number){
@@ -147,9 +157,10 @@ export default function ReceiptReader({supplierId,supplierName,onLinked,company,
      const table=groupBoxes(boxes)
      show(table.join("\n"))
      if(!company){
-       const data=receiptLines(table,units)
+       const special=yellowSheet(boxes,yellow)
+       const data=special??receiptLines(table,units)
        setSheet(data.rows);setBill(data.total);approve(false)
-       setStatus("找到 "+data.rows.length+" 筆明細，另有 "+data.skipped.length+" 行數字未帶入。請展開辨識原文核對漏列。")
+       setStatus((special?"黃單分欄 · ":"")+"找到 "+data.rows.length+" 筆明細，另有 "+data.skipped.length+" 行數字未帶入。請展開辨識原文核對漏列。")
        return
      }
      const list=printedRows(boxes,cp)??companyRows(table,cp)
@@ -196,7 +207,9 @@ export default function ReceiptReader({supplierId,supplierName,onLinked,company,
  const lines=raw.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
  const reviews=(sheet||[]).map(r=>review(r,items,recent,units,supplierId))
  const sheetSum=reviews.reduce((n,x)=>n+Math.round(x.sum*100),0)/100
- const badBill=bill!==""&&Number(bill)!==sheetSum
+ const paperSum=Math.round(reviews.reduce((n,x,i)=>n+(x.roundable&&sheet?.[i].rounded?Number(sheet[i].amount):x.sum),0)*100)/100
+ const gap=Math.round((Number(bill)-paperSum)*100)/100
+ const badBill=bill!==""&&Number(bill)!==paperSum
  const parsed=sheet?sheet.map((r,i)=>({label:reviews[i].issue,draft:reviews[i].issue?undefined:{qCode:reviews[i].item?.code,qUnit:r.unit,qPrice:r.price,quantity:r.quantity}})):lines.length<=100?lines.map(parse):[]
  const valid=!badBill&&parsed.length>0&&parsed.every(x=>x.draft)
  return <div className="rounded-xl border border-zinc-700 p-3 space-y-3">
@@ -209,6 +222,7 @@ export default function ReceiptReader({supplierId,supplierName,onLinked,company,
  <p role="status" className="text-sm text-amber-300">{status}</p>
  {diagnostic&&!working&&<details className="min-w-0 text-sm"><summary>辨識錯誤詳情</summary><pre className="whitespace-pre-wrap break-all text-xs select-text">{diagnostic}</pre></details>}
  {photo&&<>
+ {!company&&<label className="block text-sm"><input type="checkbox" disabled={working} checked={yellow} onChange={e=>setYellow(e.target.checked)}/> 手寫黃單分欄（完整黃單自動判斷，框選後可勾選）</label>}
  <div className="flex gap-2 flex-wrap">
  {working?<button type="button" className={button} onClick={()=>stop.current?.()}>停止辨識</button>:<>
  <button type="button" className={button+" bg-emerald-900"} onClick={()=>void autoRead()}>{crop?"辨識框選區域":"整張辨識"}</button>
@@ -230,26 +244,35 @@ export default function ReceiptReader({supplierId,supplierName,onLinked,company,
  {sheet!==null&&!company?<div className="space-y-3">
  <p className="text-sm">逐行對照原單。K、kg 統一顯示公斤，台斤和包裝單位保留原單計價。</p>
  {sheet.map((r,i)=>{
- const {item,choices,sum,issue}=reviews[i]
+ const {item,choices,sum,issue,roundable}=reviews[i]
+ const hint=quantityHint(r)
  const original=readLine(r.source)
- const alias=original.name.trim()
- const patch=(x:Partial<ReadLine>)=>{setSheet(sheet.map((a,j)=>i===j?{...a,confirmed:false,...x}:a));approve(false)}
+ const alias=(r.scanName??original.name).trim()
+ const ranked=item?[]:rankItems(alias,items,recent,supplierId,remembered(alias),r.unit,r.price)
+ const candidates=[...new Set([...ranked,...choices])]
+ const patch=(x:Partial<ReadLine>)=>{setSheet(sheet.map((a,j)=>i===j?{...a,confirmed:false,...(("quantity" in x||"amount" in x||"price" in x)?{rounded:false}:{}),...x}:a));approve(false)}
+ const pickQ=(code:string)=>patch({name:code,printed:"",chosen:true})
  return <section key={i} className="rounded-lg border border-zinc-700 p-3 space-y-2">
  <div className="flex justify-between text-xs text-zinc-400"><span className="break-all">{i+1} · {r.source}</span><button type="button" className="shrink-0 px-2" onClick={()=>{setSheet(sheet.filter((_,j)=>j!==i));approve(false)}}>移除此行</button></div>
  <div className={item?"text-emerald-300":"text-amber-300"}>{item?item.code+" · "+item.name+" · "+item.kind:r.name+" 請選品項"}</div>
- <Picker kind="Q" options={qOptions(choices)} pick={code=>patch({name:code,printed:""})}/>
- {canLink&&item&&r.name===item.code&&original.quantity&&alias&&!/^Q?\d{5}$/i.test(alias)&&words(alias).length===1&&labelKey(alias)!==labelKey(item.name)&&!words(item.supplier_names?.[supplierId]).some(w=>labelKey(w)===labelKey(alias))&&<button type="button" className={button} onClick={()=>link(item,alias)}>記住此供應商的品名「{alias}」</button>}
+ {!item&&<div className="flex flex-wrap gap-1">{candidates.slice(0,3).map(x=><button type="button" className={button} key={x.code} onClick={()=>pickQ(x.code)}>{remembered(alias)===x.code?"上次選擇 · ":""}{x.code} {x.name}</button>)}</div>}
+ <Picker kind="Q" options={qOptions(candidates)} pick={pickQ}/>
+ {canLink&&item&&r.name===item.code&&r.quantity&&alias&&!/^Q?\d{5}$/i.test(alias)&&words(alias).length===1&&labelKey(alias)!==labelKey(item.name)&&!words(item.supplier_names?.[supplierId]).some(w=>labelKey(w)===labelKey(alias))&&<button type="button" className={button} onClick={()=>link(item,alias)}>記住此供應商的品名「{alias}」</button>}
  <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
  {(["quantity","unit","price","amount"] as const).map((k,j)=><label key={k} className="text-sm">{["數量","單位","單價","原單小計"][j]}{k==="unit"?<select className={inputClass} value={r.unit} onChange={e=>patch({unit:e.target.value})}><option value="">選單位</option>{[...units].map(u=><option key={u}>{u}</option>)}</select>:<input className={inputClass} inputMode="decimal" value={r[k]} onChange={e=>patch({[k]:e.target.value})}/>}</label>)}
  </div>
- {r.amount&&sum>0&&Number(r.amount)!==sum&&<p role="alert" className="bg-red-950 rounded p-2 text-red-200">單據讀到 {r.amount} 元，{r.quantity} × {r.price} 算出 {sum} 元。請核對數量、單價和小計。</p>}
+ {roundable&&<label className="block text-amber-300"><input type="checkbox" checked={!!r.rounded} onChange={e=>patch({rounded:e.target.checked})}/> 已核對單據取整為 {r.amount} 元，系統仍按 {sum} 元入帳</label>}
+ {hint&&!roundable&&<button className={button} type="button" onClick={()=>patch({quantity:hint,uncertain:true})}>若金額和單價正確，改用反推數量 {hint} {r.unit}</button>}
+ {r.amount&&sum>0&&Number(r.amount)!==sum&&!roundable&&<p role="alert" className="bg-red-950 rounded p-2 text-red-200">單據讀到 {r.amount} 元，{r.quantity} × {r.price} 算出 {sum} 元。請核對數量、單價和小計。</p>}
  <p className="text-sm">計算小計 {sum.toFixed(2)} 元 <span className="text-amber-300">{issue}</span></p>
- {item&&(!r.amount||r.unit!==item.default_unit||r.printed)&&<label className="block text-sm"><input type="checkbox" checked={r.confirmed} onChange={e=>patch({confirmed:e.target.checked})}/> 已對照原單確認品號、品名、單位及小計</label>}
+ {item&&(r.uncertain||!r.amount||r.unit!==item.default_unit||r.printed)&&<label className="block text-sm"><input type="checkbox" checked={r.confirmed} onChange={e=>patch({confirmed:e.target.checked})}/> 已對照原單確認品號、品名、單位及小計</label>}
  </section>})}
  <button type="button" className={button} onClick={()=>{setSheet([...sheet,readLine("")]);approve(false)}}>補一行</button>
- <p>明細合計 {sheetSum.toFixed(2)} 元</p>
+ <p>入帳合計 {sheetSum.toFixed(2)} 元</p>
+ {paperSum!==sheetSum&&<p className="text-amber-300">單據取整後 {paperSum.toFixed(2)} 元，入帳差額 {(sheetSum-paperSum).toFixed(2)} 元</p>}
+ <p className="text-xs text-zinc-400">確認帶入後，這台裝置會記住同一供應商手動選過的品項，供下次推薦。</p>
  <label className="block">原單總額（如有）<input className={inputClass} inputMode="decimal" value={bill} onChange={e=>{setBill(e.target.value);approve(false)}}/></label>
- {badBill&&<p className="text-amber-300">明細與原單總額不符，請檢查漏列、重複或金額。</p>}
+ {badBill&&<p className="text-amber-300">明細比原單{gap>0?"少":"多"} {Math.abs(gap)} 元，請檢查漏列、重複或金額。</p>}
  <button type="button" className={button} onClick={()=>{if(confirm("清除核對中的明細並切換文字輸入？"))change("")}}>改用文字貼上</button>
  </div>:<>
  <label className="text-sm block">每行一項，欄位用空格或 Tab 分開。{company?"公司品號 箱數（請核對實收）":"品名或 Q 碼 數量 單位 單價 小計可省略"}</label>
@@ -266,7 +289,7 @@ export default function ReceiptReader({supplierId,supplierName,onLinked,company,
  }}/>}</div>)}
  </>}
  {valid&&<label className="block text-sm"><input type="checkbox" checked={approved} onChange={e=>approve(e.target.checked)}/> 已核對 {parsed.length} 項、實收數量、單位及金額，確認無漏列或重複</label>}
- <button type="button" className={button} disabled={!valid||!approved||working} onClick={()=>{apply(parsed.map(x=>x.draft!));change("");setPhoto("");setCrop(null);setStatus("");setMode("")}}>帶入明細，尚不入帳</button>
+ <button type="button" className={button} disabled={!valid||!approved||working} onClick={()=>{apply(parsed.map(x=>x.draft!));remember();change("");setPhoto("");setCrop(null);setStatus("");setMode("")}}>帶入明細，尚不入帳</button>
  </>}
  </div>
 }
