@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "test:purchases": "node tests/purchase-costs.test.mjs && node tests/management-workbook.test.mjs",
-    "build": "npm run test:purchases && tsc -b && vite build",
+    "build": "npm run test:purchases && tsc -b && vite build && node scripts/ocr.mjs",
     "lint": "eslint .",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"tests/*.mjs\" \"supabase/functions/**/*.ts\" vite.config.ts",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"tests/*.mjs\" \"supabase/functions/**/*.ts\" vite.config.ts",
@@ -21,7 +21,11 @@
     "react-dom": "^19.2.8",
     "react-router-dom": "^7.18.3",
     "sonner": "^2.0.8",
-    "tailwindcss": "^4.3.3"
+    "tailwindcss": "^4.3.3",
+    "tesseract.js": "6.0.1",
+    "tesseract.js-core": "6.0.0",
+    "@tesseract.js-data/eng": "1.0.0",
+    "@tesseract.js-data/chi_tra": "1.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

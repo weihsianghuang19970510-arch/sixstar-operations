@@ -1,3 +1,4 @@
+import ReceiptReader from "../components/ReceiptReader"
 import QPurchaseFields from "../components/QPurchaseFields"
 import { getQItems, getQHistory } from "../data/qCatalog"
 import { qAmount, qBucket, normalizeQ, type QItem, type QHistory } from "../lib/qCatalog"
@@ -378,6 +379,14 @@ export default function PurchasesPage() {
               <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-amber-300">{qError}
                 <SecondaryButton onClick={()=>setRevision(n=>n+1)}>重讀品項</SecondaryButton>
               </div>}
+            {!original && firstVendor && first.storeId && <ReceiptReader key={first.storeId+first.supplierId+first.purchaseDate}
+              company={first.category==="company"} products={products} items={items} rules={rules} recent={recent}
+              apply={drafts=>{
+                const keep=entries.filter(r=>r.productId||r.qCode||r.qQuery||r.quantity||r.note||r.amount)
+                setEntries([...keep,...drafts.map(d=>({...blank(),...d}))].map((r,i)=>({...r,linked:i>0,
+                  storeId:first.storeId,supplierId:first.supplierId,purchaseDate:first.purchaseDate,category:first.category})))
+                setSaveError("")
+              }}/>}
             {first.category && rows.map((row,index)=>{
               const {product,units,unit,convertedQuantity,amount,costBucket,item}=lines[index]
               const update=(fields:Partial<Entry>)=>patch(index,fields)
