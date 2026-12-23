@@ -9,6 +9,25 @@ import {getProductPurchaseUnits} from "../data/settings"
 import {inputClass} from "./ui"
 
 const mobileOCR=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1)
+async function phonePreview(file:File){
+ const original=URL.createObjectURL(file)
+ const image=new Image(),canvas=document.createElement("canvas")
+ try{
+   image.src=original
+   await image.decode()
+   const ratio=Math.min(1,1536/Math.max(image.naturalWidth,image.naturalHeight))
+   if(ratio===1)return URL.createObjectURL(file)
+   canvas.width=Math.max(1,Math.round(image.naturalWidth*ratio))
+   canvas.height=Math.max(1,Math.round(image.naturalHeight*ratio))
+   const ctx=canvas.getContext("2d")
+   if(!ctx)throw Error("記憶體不足")
+   ctx.drawImage(image,0,0,canvas.width,canvas.height)
+   image.removeAttribute("src")
+   const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,"image/jpeg",.94))
+   if(!blob)throw Error("縮圖失敗")
+   return URL.createObjectURL(blob)
+ }finally{canvas.width=canvas.height=1;image.removeAttribute("src");URL.revokeObjectURL(original)}
+}
 function Picker({options,pick,kind}:{options:{code:string;name:string;keywords?:string}[];pick:(code:string)=>void;kind:string}){
  const [term,setTerm]=useState("")
  const [open,toggle]=useState(false)
@@ -113,6 +132,9 @@ export default function ReceiptReader({supplierId,supplierName,onLinked,company,
    const b=el.getBoundingClientRect()
    return [Math.min(1,Math.max(0,(x-b.left)/b.width)),Math.min(1,Math.max(0,(y-b.top)/b.height))]
  }
+ const [low,setLow]=useState(false)
+ const mounted=useRef(true)
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;stop.current?.()}},[])
  const [photo,setPhoto]=useState("")
  useEffect(()=>()=>{if(photo)URL.revokeObjectURL(photo)},[photo])
  const [mode,setMode]=useState("")
@@ -126,21 +148,24 @@ export default function ReceiptReader({supplierId,supplierName,onLinked,company,
  const [seen,show]=useState("")
  const live=useRef<Worker|null>(null)
  useEffect(()=>()=>{live.current?.terminate()},[])
- async function autoRead(src=photo,fresh=false,tiny=mobileOCR,basic=false):Promise<void>{
+ async function autoRead(src=photo,fresh=false,tiny=mobileOCR,basic=false,compact=low):Promise<void>{
+   if(!mounted.current)return
    if(!fresh&&(raw||sheet)&&!confirm("重新辨識會取代目前的文字，繼續？"))return
    if(!basic)setDiagnostic("")
    setWorking(true);change("");show("");setStatus(tiny?"正在載入輕量模式…":"正在載入 PP-OCRv6…")
    let timer=0
+   const image=new Image(),c=document.createElement("canvas")
    try{
-     const image=new Image();image.src=src;await image.decode()
+     image.src=src;await image.decode()
+     if(!mounted.current)return
      const [left,top,width,height]=crop??[0,0,1,1]
      const w=image.width*width,h=image.height*height
-     const scale=Math.min(1,(tiny?1280:1800)/Math.max(w,h))
-     const c=document.createElement("canvas");c.width=Math.round(w*scale);c.height=Math.round(h*scale)
-     const ctx=c.getContext("2d")!;ctx.drawImage(image,left*image.width,top*image.height,w,h,0,0,c.width,c.height)
+     const scale=Math.min(1,(compact?640:tiny?960:mobileOCR?1280:1800)/Math.max(w,h))
+     c.width=Math.round(w*scale);c.height=Math.round(h*scale)
+     const ctx=c.getContext("2d");if(!ctx)throw Error("記憶體不足");ctx.drawImage(image,left*image.width,top*image.height,w,h,0,0,c.width,c.height)
      const data=ctx.getImageData(0,0,c.width,c.height)
      c.width=c.height=1;image.removeAttribute("src")
-     const worker=new Worker((mobileOCR||basic?"/ocr/reader6-ios4.js":"/ocr/reader6-desktop4.js")+(basic?"?tiny&basic":tiny?"?tiny":""),{type:"module"})
+     const worker=new Worker((mobileOCR||basic?"/ocr/reader6-ios5.js":"/ocr/reader6-desktop4.js")+(basic?"?tiny&basic&low":compact?"?tiny&low":tiny?"?tiny":""),{type:"module"})
      live.current=worker
      const boxes=await new Promise<Box[]>((resolve,reject)=>{
        stop.current=()=>reject(new Error("已停止"))
@@ -154,6 +179,7 @@ export default function ReceiptReader({supplierId,supplierName,onLinked,company,
        }
        worker.postMessage(data,[data.data.buffer])
      })
+     worker.terminate();live.current=null;clearTimeout(timer)
      const table=groupBoxes(boxes)
      show(table.join("\n"))
      if(!company){
@@ -168,21 +194,33 @@ export default function ReceiptReader({supplierId,supplierName,onLinked,company,
      setStatus(list.length?"找到 "+list.length+" 行候選。請比對原圖，補齊漏列及待補欄位，配貨量須確認實收。":"未找到可辨識明細，請用輕量模式或文字貼上。")
     }catch(e){
      const reason=e instanceof Error?e.message:"辨識失敗"
+     if(!mounted.current)return
+     if(/out of memory|memory access|allocation failed|cannot enlarge|記憶體不足|can.t create a session|no available backend/i.test(reason)){
+       setLow(true);setDiagnostic(reason)
+       setStatus(compact?"仍無法載入。可用 iPhone 照片的原況文字複製明細，再選「文字貼上」。":"已停止重試。請只框選商品明細，再按「省記憶體辨識」。")
+       return
+     }
      if(!basic&&reason!=="已停止"&&live.current){
        clearTimeout(timer);live.current.terminate();live.current=null
        setDiagnostic("第一次辨識："+reason)
-       await autoRead(src,true,true,true);return
+       await new Promise(resolve=>window.setTimeout(resolve,700));await autoRead(src,true,true,true,true);return
      }
      if(reason!=="已停止")setDiagnostic(old=>[old,(basic?"相容模式：":"")+reason].filter(Boolean).join("\n"))
      setStatus(reason==="已停止"?reason:"無法完成辨識，請展開錯誤詳情。已保留照片，可改用文字貼上。")
    }
-   finally{stop.current=null;clearTimeout(timer);live.current?.terminate();live.current=null;setWorking(false)}
+   finally{c.width=c.height=1;image.removeAttribute("src");stop.current=null;clearTimeout(timer);live.current?.terminate();live.current=null;setWorking(false)}
  }
- function choose(f?:File){
+ async function choose(f?:File){
    if(!f)return
    if(f.size>16*1024*1024){setStatus("請選擇 16 MB 以下照片");return}
    if((raw||sheet)&&!confirm("用新照片取代目前辨識文字？"))return
-   const src=URL.createObjectURL(f)
+   if(working)return
+   setWorking(true);setStatus("正在準備照片…")
+   let src:string
+   try{src=mobileOCR?await phonePreview(f):URL.createObjectURL(f)}
+   catch{setStatus("無法準備照片，請先裁切商品區域再選圖。");return}
+   finally{setWorking(false)}
+   if(!mounted.current){URL.revokeObjectURL(src);return}
    setDiagnostic("");setCrop(null);setPhoto(src);show("");change("");setStatus("拖曳框選一張單的商品明細，或直接按整張辨識。")
  }
  const units=new Set([...qUnits,"板",...rules.unitDefinitions.filter(u=>u.active).map(u=>u.name)])
@@ -225,11 +263,12 @@ export default function ReceiptReader({supplierId,supplierName,onLinked,company,
  {!company&&<label className="block text-sm"><input type="checkbox" disabled={working} checked={yellow} onChange={e=>setYellow(e.target.checked)}/> 手寫黃單分欄（完整黃單自動判斷，框選後可勾選）</label>}
  <div className="flex gap-2 flex-wrap">
  {working?<button type="button" className={button} onClick={()=>stop.current?.()}>停止辨識</button>:<>
- <button type="button" className={button+" bg-emerald-900"} onClick={()=>void autoRead()}>{crop?"辨識框選區域":"整張辨識"}</button>
+ <button type="button" className={button+" bg-emerald-900"} onClick={()=>void autoRead()}>{low?"省記憶體辨識":crop?"辨識框選區域":"整張辨識"}</button>
  {crop&&<button type="button" className={button} onClick={()=>setCrop(null)}>清除框選</button>}
- <button type="button" className={button} onClick={()=>void autoRead(photo,false,!mobileOCR)}>{mobileOCR?"高精度模式":"輕量模式"}</button></>}
+ <button type="button" className={button} onClick={()=>setLow(!low)}>{low?"恢復一般模式":"切換省記憶體模式"}</button>
+ {!low&&<button type="button" className={button} onClick={()=>void autoRead(photo,false,!mobileOCR)}>{mobileOCR?"高精度模式":"輕量模式"}</button>}</>}
  </div>
- <p className="text-xs text-zinc-400">PP-OCRv6　手機預設輕量模式。照片留在裝置上，若文字不清可切換高精度重讀。</p>
+ <p className="text-xs text-zinc-400">PP-OCRv6　手機預設輕量模式。照片留在裝置上，記憶體不足時請框選明細並使用省記憶體模式。</p>
  {seen&&<details><summary>查看辨識原文</summary><pre className="whitespace-pre-wrap break-all text-sm">{seen}</pre></details>}
  <div className="relative overflow-hidden select-none" style={{touchAction:working?"auto":"none"}}
  onPointerDown={e=>{if(working||!e.isPrimary)return;e.currentTarget.setPointerCapture(e.pointerId);anchor.current=point(e.currentTarget,e.clientX,e.clientY)}}

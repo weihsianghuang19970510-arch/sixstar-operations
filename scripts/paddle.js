@@ -19,11 +19,11 @@ self.onmessage=async ({data})=>{
  const root=location.origin+'/ocr/'
  const query=new URLSearchParams(self.location.search)
  const size=query.has("tiny")?"tiny":"small"
- const compat=self.location.pathname.endsWith("ios4.js")
+ const compat=self.location.pathname.endsWith("ios5.js")
  const models={det:root+size+'-det.tar',rec:root+size+'-rec.tar'}
- const o=await PaddleOCR.create({textRecognitionBatchSize:size==='tiny'?1:3,textDetectionModelName:"PP-OCRv6_"+size+"_det",textDetectionModelAsset:{url:models.det},textRecognitionModelName:"PP-OCRv6_"+size+"_rec",textRecognitionModelAsset:{url:models.rec},ortOptions:{backend:"wasm",numThreads:1,proxy:false,wasmPaths:compat?root:{wasm:root+"ort-wasm-simd-threaded.wasm"},...(compat?{simd:!query.has("basic")}:{})}})
+ const o=await PaddleOCR.create({textRecognitionBatchSize:compat||size==='tiny'?1:3,textDetectionModelName:"PP-OCRv6_"+size+"_det",textDetectionModelAsset:{url:models.det},textRecognitionModelName:"PP-OCRv6_"+size+"_rec",textRecognitionModelAsset:{url:models.rec},ortOptions:{backend:"wasm",numThreads:1,proxy:false,wasmPaths:compat?root:{wasm:root+"ort-wasm-simd-threaded.wasm"},...(compat?{simd:!query.has("basic")}:{})}})
  self.postMessage({ready:true})
- const mat=cv.matFromImageData(data);const [r]=await o.predict(mat,size==="tiny"?{textDetLimitType:"max",textDetLimitSideLen:960}:{});mat.delete()
+ const mat=cv.matFromImageData(data);const [r]=await o.predict(mat,size==="tiny"?{textDetLimitType:"max",textDetLimitSideLen:query.has("low")?640:960}:compat?{textDetLimitType:"max",textDetLimitSideLen:1152}:{});mat.delete()
  self.postMessage({items:r.items})
  }catch(e){self.postMessage({error:String(e)})}
 }
