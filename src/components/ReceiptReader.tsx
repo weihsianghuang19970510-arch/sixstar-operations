@@ -5,6 +5,7 @@ import type {Product,SystemSettings} from "../types/domain"
 import {getProductPurchaseUnits} from "../data/settings"
 import {inputClass} from "./ui"
 
+const mobileOCR=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1)
 const cp:Record<string,string>={"6508000432":"P004","6508000492":"P002","6508000530":"P008","6508000536":"P009","6021000122":"P010","6508000502":"P003","6508000512":"P001"}
 type Box={text:string;score:number;poly:number[][]}
 function groupBoxes(boxes:Box[]){
@@ -80,18 +81,18 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
  const [seen,show]=useState("")
  const live=useRef<Worker|null>(null)
  useEffect(()=>()=>{live.current?.terminate()},[])
- async function autoRead(src=photo,fresh=false,tiny=false):Promise<void>{
+ async function autoRead(src=photo,fresh=false,tiny=mobileOCR):Promise<void>{
    if(!fresh&&(raw||sheet)&&!confirm("重新辨識會取代目前的文字，繼續？"))return
    setWorking(true);change("");show("");setStatus(tiny?"正在載入輕量模式…":"正在載入 PP-OCRv6…")
    let timer=0
    try{
      const image=new Image();image.src=src;await image.decode()
-     const scale=Math.min(1,(tiny?1300:1800)/Math.max(image.width,image.height))
+     const scale=Math.min(1,(tiny?1280:1800)/Math.max(image.width,image.height))
      const c=document.createElement("canvas");c.width=Math.round(image.width*scale);c.height=Math.round(image.height*scale)
      const ctx=c.getContext("2d")!;ctx.drawImage(image,0,0,c.width,c.height)
      const data=ctx.getImageData(0,0,c.width,c.height)
      c.width=c.height=1;image.removeAttribute("src")
-     const worker=new Worker("/ocr/reader6.js"+(tiny?"?tiny":""),{type:"module"})
+     const worker=new Worker("/ocr/reader6-mobile.js"+(tiny?"?tiny":""),{type:"module"})
      live.current=worker
      const boxes=await new Promise<Box[]>((resolve,reject)=>{
        stop.current=()=>reject(new Error("已停止"))
@@ -122,7 +123,7 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
        clearTimeout(timer);live.current.terminate();live.current=null
        await autoRead(src,true,true);return
      }
-     setStatus(reason==="已停止"?reason:reason+"，請改用文字貼上。")
+     setStatus(/out of memory|memory access|allocation failed/i.test(reason)?"裝置記憶體不足，請用相簿的原況文字複製明細，再按「文字貼上」。":reason==="已停止"?reason:reason+"，請改用文字貼上。")
    }
    finally{stop.current=null;clearTimeout(timer);live.current?.terminate();live.current=null;setWorking(false)}
  }
@@ -170,9 +171,9 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
  <div className="flex gap-2 flex-wrap">
  {working?<button type="button" className={button} onClick={()=>stop.current?.()}>停止辨識</button>:<>
  <button type="button" className={button+" bg-emerald-900"} onClick={()=>void autoRead()}>重新辨識</button>
- <button type="button" className={button} onClick={()=>void autoRead(photo,false,true)}>輕量模式</button></>}
+ <button type="button" className={button} onClick={()=>void autoRead(photo,false,!mobileOCR)}>{mobileOCR?"高精度模式":"輕量模式"}</button></>}
  </div>
- <p className="text-xs text-zinc-400">整張辨識 · PP-OCRv6　首次約 56 MB，建議使用 Wi-Fi。照片只在本機處理，記憶體不足可改用輕量模式。</p>
+ <p className="text-xs text-zinc-400">整張辨識 · PP-OCRv6　手機預設輕量模式。照片留在裝置上，若文字不清可切換高精度重讀。</p>
  {seen&&<details><summary>查看辨識原文</summary><pre className="whitespace-pre-wrap break-all text-sm">{seen}</pre></details>}
  <img className="w-full rounded-lg" src={photo} alt="原單核對"/>
  </>}

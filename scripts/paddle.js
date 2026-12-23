@@ -19,9 +19,9 @@ self.onmessage=async ({data})=>{
  const root=location.origin+'/ocr/'
  const size=self.location.search==="?tiny"?"tiny":"small"
  const models={det:root+size+'-det.tar',rec:root+size+'-rec.tar'}
- const o=await PaddleOCR.create({textDetectionModelName:"PP-OCRv6_"+size+"_det",textDetectionModelAsset:{url:models.det},textRecognitionModelName:"PP-OCRv6_"+size+"_rec",textRecognitionModelAsset:{url:models.rec},ortOptions:{backend:"wasm",numThreads:1,proxy:false,wasmPaths:{wasm:root+"ort-wasm-simd-threaded.wasm"}}})
+ const o=await PaddleOCR.create({textRecognitionBatchSize:size==='tiny'?1:3,textDetectionModelName:"PP-OCRv6_"+size+"_det",textDetectionModelAsset:{url:models.det},textRecognitionModelName:"PP-OCRv6_"+size+"_rec",textRecognitionModelAsset:{url:models.rec},ortOptions:{backend:"wasm",numThreads:1,proxy:false,wasmPaths:{wasm:root+"ort-wasm-simd-threaded.wasm"}}})
  self.postMessage({ready:true})
- const mat=cv.matFromImageData(data);const [r]=await o.predict(mat);mat.delete()
+ const mat=cv.matFromImageData(data);const [r]=await o.predict(mat,size==="tiny"?{textDetLimitType:"max",textDetLimitSideLen:960}:{});mat.delete()
  self.postMessage({items:r.items})
  }catch(e){self.postMessage({error:String(e).slice(0,140)})}
 }

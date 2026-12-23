@@ -3,8 +3,15 @@ const out='dist/ocr/'
 mkdirSync(out,{recursive:true})
 import {build} from 'esbuild'
 import {createHash} from 'node:crypto'
-import {writeFileSync} from 'node:fs'
-await build({entryPoints:['scripts/paddle.js'],bundle:true,format:'esm',platform:'browser',alias:{'onnxruntime-web':'onnxruntime-web/wasm'},external:['fs','path'],outfile:out+'reader6.js'})
+import {readFileSync,writeFileSync} from 'node:fs'
+await build({entryPoints:['scripts/paddle.js'],bundle:true,format:'esm',platform:'browser',alias:{'onnxruntime-web':'onnxruntime-web/wasm'},external:['fs','path'],outfile:out+'reader6-mobile.js'})
+// Bound the ORT shared memory reservation to 384 MiB (6144 pages).
+// Keep initial memory and the WASM import's allowed maximum unchanged.
+const entry=out+'reader6-mobile.js'
+const js=readFileSync(entry,'utf8')
+const declaration='initial: 256, maximum: 65536, shared: true'
+if(js.split(declaration).length!==2) throw Error('Review ORT memory configuration before upgrading')
+writeFileSync(entry,js.replace(declaration,'initial: 256, maximum: 6144, shared: true'))
 for(const ext of ['mjs','wasm']){
  const f='ort-wasm-simd-threaded.'+ext
  copyFileSync('node_modules/onnxruntime-web/dist/'+f,out+f)
