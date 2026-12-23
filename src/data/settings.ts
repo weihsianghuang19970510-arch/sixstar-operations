@@ -352,7 +352,7 @@ async function loadDbPurchaseCategories() {
   if (!supabaseConfigured || !supabase) return []
   const { data, error } = await supabase
     .from("purchase_categories")
-    .select("code,name,is_active,counts_as_food_cost")
+    .select("code,name,is_active,counts_as_food_cost,is_packaging,legacy_cost_bucket")
     .is("deleted_at", null)
     .order("sort_order")
   if (error) throw error
@@ -361,6 +361,8 @@ async function loadDbPurchaseCategories() {
     name: String(row.name),
     active: Boolean(row.is_active),
     countsAsFoodCost: Boolean(row.counts_as_food_cost),
+    isPackaging: Boolean(row.is_packaging),
+    legacyBucket: row.legacy_cost_bucket ?? undefined,
   }))
 }
 
@@ -508,6 +510,7 @@ async function syncPurchaseCategories(settings: SystemSettings) {
           name: item.name.trim(),
           is_active: item.active,
           counts_as_food_cost: settings.foodCostCategories.includes(item.id),
+          is_packaging: Boolean(item.isPackaging),
           sort_order: sort,
         })
         .eq("id", found.id)
@@ -518,6 +521,7 @@ async function syncPurchaseCategories(settings: SystemSettings) {
         name: item.name.trim(),
         is_active: item.active,
         counts_as_food_cost: settings.foodCostCategories.includes(item.id),
+        is_packaging: Boolean(item.isPackaging),
         is_system: false,
         sort_order: sort,
       })
@@ -975,6 +979,7 @@ export function subscribeSettings(callback: () => void): () => void {
     const channel = client
       .channel(channelName)
       .on("postgres_changes", { event: "*", schema: "public", table: "app_settings" }, callback)
+      .on("postgres_changes", { event: "*", schema: "public", table: "purchase_categories" }, callback)
       .on("postgres_changes", { event: "*", schema: "public", table: "stores" }, callback)
       .on("postgres_changes", { event: "*", schema: "public", table: "products" }, callback)
       .on("postgres_changes", { event: "*", schema: "public", table: "units" }, callback)

@@ -1,3 +1,4 @@
+import { readPages } from "./readPages"
 import {
   createId,
   nowISO,
@@ -91,8 +92,8 @@ export async function getLaborCostRows(
       .gte("cost_date", startDate)
       .lte("cost_date", endDate)
     if (storeIds.length) query = query.in("store_id", storeIds)
-    const { data, error } = await query
-    if (error) throw error
+    const ordered = query.order("cost_date").order("store_id").order("employee_id")
+    const data = await readPages((from, to) => ordered.range(from, to))
     return (data ?? []).map((row) => ({
       costDate: String(row.cost_date),
       storeId: String(row.store_id),

@@ -7,7 +7,8 @@ import { menuSalesExportSheets } from "../lib/menuSalesExport"
 import { getLaborCostRows } from "../data/attendance"
 import { getEmployees } from "../data/employees"
 import { getFixedCosts, totalFixedCost } from "../data/fixedCosts"
-import { getAllSuppliers, getPurchases } from "../data/purchases"
+import { getPurchases } from "../data/purchases"
+import { bucketNames, postedBucket } from "../lib/purchaseCosts"
 import { getSchedules, scheduleHours } from "../data/schedules"
 import { getVariableCosts } from "../data/variableCosts"
 import { getWasteRecords } from "../data/waste"
@@ -112,7 +113,6 @@ export default function ExportDataPanel({
     setMessage("")
     try {
       const sheets: WorkbookSheet[] = []
-      const suppliersForReport = permitted.includes("purchases") ? await getAllSuppliers() : []
       let businessRowsPromise: ReturnType<typeof getBusinessRecords> | null = null
       const loadBusinessRows = async () =>
         (await (businessRowsPromise ??= getBusinessRecords({ start, end }))).filter((row) =>
@@ -171,6 +171,7 @@ export default function ExportDataPanel({
               "換算後數量",
               "金額",
               "食材成本",
+              "成本歸屬",
               "備註",
             ],
             rows: rows.map((r) => [
@@ -186,11 +187,8 @@ export default function ExportDataPanel({
               r.unit ?? "",
               r.convertedQuantity ?? "",
               r.amount,
-              (suppliersForReport.find(
-                (supplier) => supplier.name === r.supplierName && supplier.category === r.category,
-              )?.countsAsFoodCost ?? settings.foodCostCategories.includes(r.category))
-                ? "是"
-                : "否",
+              postedBucket(r, settings) === "food" ? "是" : "否",
+              bucketNames[postedBucket(r, settings)],
               r.note,
             ]),
           })
@@ -365,16 +363,6 @@ export default function ExportDataPanel({
         foodCostCategoryLabels: settings.purchaseCategoryDefinitions
           .filter((category) => settings.foodCostCategories.includes(category.id))
           .map((category) => category.name),
-        foodCostSuppliers: suppliersForReport.map((supplier) => ({
-          name: supplier.name,
-          category:
-            settings.purchaseCategoryDefinitions.find(
-              (category) => category.id === supplier.category,
-            )?.name ??
-            supplier.category ??
-            "",
-          include: Boolean(supplier.countsAsFoodCost),
-        })),
         wasteRatioBasis: settings.wasteRatioBasis,
       })
       setMessage(

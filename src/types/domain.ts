@@ -65,16 +65,27 @@ export const PURCHASE_CATEGORY_LABELS: Record<string, string> = {
   company: "公司",
   vegetable: "菜商",
   frozen: "冷凍",
+  dry_food: "乾貨",
+  rice: "米",
+  eggs: "蛋廠",
+  seasoning: "調味料",
+  cooking_oil: "食用油",
+  general_goods: "百貨",
+  cleaning: "清潔用品",
+  hardware: "五金耗材",
   other: "其他",
 }
+export type PurchaseCostBucket = "food" | "packaging" | "other"
 export interface PurchaseCategoryDefinition {
+  isPackaging?: boolean
+  legacyBucket?: PurchaseCostBucket
   id: string
   name: string
   active: boolean
 }
 export const DEFAULT_PURCHASE_CATEGORY_DEFINITIONS: PurchaseCategoryDefinition[] = Object.entries(
   PURCHASE_CATEGORY_LABELS,
-).map(([id, name]) => ({ id, name, active: true }))
+).map(([id, name]) => ({ id, name, active: true, isPackaging: id === "packaging" }))
 
 export type UnitDimension = "package" | "count" | "weight" | "volume" | "length" | "custom"
 export const UNIT_DIMENSION_LABELS: Record<UnitDimension, string> = {
@@ -170,6 +181,8 @@ export interface PurchaseRecord {
   purchaseDate: ISODate
   storeId: ID
   category: PurchaseCategory
+  costBucket?: PurchaseCostBucket
+  supplierId?: string
   supplierName: string
   amount: number
   productId?: ID
@@ -196,9 +209,8 @@ export interface PurchaseRecord {
 export interface Supplier {
   id: ID
   name: string
-  category?: PurchaseCategory
+  categories: PurchaseCategory[]
   active: boolean
-  countsAsFoodCost?: boolean
 }
 
 export type ProductCategory = "main" | "side" | "ingredient" | "packaging" | "other"
@@ -551,7 +563,7 @@ export const DEFAULT_SETTINGS: SystemSettings = {
     schedule: "排班",
     settings: "設定",
   },
-  foodCostCategories: ["company", "vegetable", "frozen"],
+  foodCostCategories: ["company", "vegetable", "frozen", "dry_food", "rice", "eggs", "seasoning", "cooking_oil"],
   purchaseCategoryDefinitions: DEFAULT_PURCHASE_CATEGORY_DEFINITIONS,
   wasteRatioBasis: "food_cost",
   variableCostCategories: DEFAULT_VARIABLE_COST_CATEGORIES,

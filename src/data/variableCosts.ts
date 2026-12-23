@@ -1,3 +1,4 @@
+import { readPages } from "./readPages"
 import { type VariableCostRecord, createId, nowISO, parseMoney } from "../types/domain"
 import { supabase, supabaseConfigured } from "../lib/supabase"
 import { readJSON, subscribeStorage, writeJSON } from "./storage"
@@ -34,8 +35,8 @@ export async function getVariableCosts(range?: {
   if (supabaseConfigured && supabase) {
     let query = supabase.from("variable_costs").select("*").is("deleted_at", null)
     if (range) query = query.gte("cost_date", range.start).lte("cost_date", range.end)
-    const { data, error } = await query.order("cost_date", { ascending: false })
-    if (error) throw error
+    const ordered = query.order("cost_date", { ascending: false }).order("created_at", { ascending: false }).order("id")
+    const data = await readPages((from, to) => ordered.range(from, to))
     return (data ?? []).map((r) => fromRow(r as Record<string, unknown>))
   }
   return readJSON<VariableCostRecord[]>(KEY, [])

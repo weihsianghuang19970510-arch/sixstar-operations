@@ -1,3 +1,4 @@
+import { readPages } from "./readPages"
 import { supabase, supabaseConfigured } from "../lib/supabase"
 import { readJSON, writeJSON } from "./storage"
 import { getProducts } from "./settings"
@@ -149,18 +150,19 @@ export async function getMenuSalesForRecords(ids: string[]): Promise<MenuSale[]>
   }
   const client = supabase
   const batches = await Promise.all(
-    Array.from({ length: Math.ceil(ids.length / 150) }, (_, index) =>
-      client
+    Array.from({ length: Math.ceil(ids.length / 100) }, (_, index) => {
+      const ordered = client
         .from("business_menu_sales")
         .select(
           "business_record_id,store_id,business_date,menu_item_id,menu_code_snapshot,menu_name_snapshot,quantity,unit_price_snapshot,unit_food_cost_snapshot",
         )
-        .in("business_record_id", ids.slice(index * 150, (index + 1) * 150)),
-    ),
+        .in("business_record_id", ids.slice(index * 100, (index + 1) * 100))
+        .order("id")
+      return readPages((from, to) => ordered.range(from, to))
+    }),
   )
-  for (const batch of batches) if (batch.error) throw batch.error
   return batches.flatMap((batch) =>
-    (batch.data ?? []).map((row) => ({
+    batch.map((row) => ({
       businessRecordId: row.business_record_id,
       storeId: row.store_id,
       businessDate: row.business_date,
