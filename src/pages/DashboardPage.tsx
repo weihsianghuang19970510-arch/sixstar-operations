@@ -234,7 +234,7 @@ export default function DashboardPage() {
               profit: false,
             },
             foodCost: {
-              label: "食材成本（含餐點包材）",
+              label: "食材成本",
               value: summary.foodCost,
               percent: summary.foodCostRate,
               suffix: "占收入",
@@ -532,7 +532,7 @@ export default function DashboardPage() {
                   </div>
                   {k.bucket === "food" && (
                     <p className="mt-2 text-xs leading-5 text-zinc-400">
-                      純食材 {formatMoney(summary.pureFoodCost, settings.moneyDecimals)} · 餐點包材 {formatMoney(summary.mealPackaging, settings.moneyDecimals)}
+                      純食材 {formatMoney(summary.pureFoodCost, settings.moneyDecimals)} · 舊單餐點包材 {formatMoney(summary.mealPackaging, settings.moneyDecimals)}
                     </p>
                   )}
                   {k.percent !== null && (

@@ -4,13 +4,14 @@ import { formatMoney, formatPercent, type PurchaseCostBucket } from "../types/do
 import { inputClass } from "./ui"
 
 type Bundle = Awaited<ReturnType<typeof dashboardBundle>>
-type Tab = PurchaseCostBucket | "all" | "pure" | "drinks" | "cups" | "operations"
+type Tab = PurchaseCostBucket | "excluded" | "all" | "pure" | "drinks" | "cups" | "operations"
 type CostLine = Bundle["costLines"][number]
 const labels: Record<Tab,string> = {
-  food: "食材含餐點包材", pure: "純食材", packaging: "包材", drinks: "飲品",
+  food: "食材成本", excluded: "非食材成本", pure: "純食材", packaging: "包材", drinks: "飲品",
   cups: "飲品包材", operations: "營運及其他", other: "其他進貨合計", all: "全部進貨",
 }
 function matches(line: CostLine,tab: Tab) {
+  if (tab === "excluded") return !line.included
   if (tab === "all") return true
   if (tab === "food") return line.included
   if (tab === "pure") return line.bucket === "food"
@@ -151,7 +152,7 @@ export default function PurchaseBreakdown({
         </div>
       )}
       <p className="mt-3 text-xs leading-5 text-zinc-400">
-        餐點包材已計入完整食材成本。舊單沿用原歸屬。飲品、飲品包材與營運用品列入其他進貨，損益只扣一次進貨總額。
+        新單依進貨分類的「納入食材」設定計算。舊單保留原歸屬，損益只扣一次進貨總額。
       </p>
     </section>
   )
