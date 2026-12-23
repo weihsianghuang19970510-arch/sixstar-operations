@@ -1,7 +1,7 @@
 import {useModulePermissions} from "../context/PermissionContext"
 import {saveQItem} from "../data/qCatalog"
 import {words,labelKey} from "../lib/receiptMatch"
-import {readLine,receiptLines,review,type ReadLine} from "../lib/receiptMatch"
+import {isReceiptNote,readLine,receiptLines,review,type ReadLine} from "../lib/receiptMatch"
 import {useState, useRef, useEffect} from "react"
 import {qSearch,qUnits,type QItem,type QHistory} from "../lib/qCatalog"
 import type {Product,SystemSettings} from "../types/domain"
@@ -65,13 +65,15 @@ function printedRows(boxes:Box[],cp:Record<string,string>){
 }
 function companyRows(table:string[],cp:Record<string,string>){
  return table.flatMap(line=>{
+   if(isReceiptNote(line))return []
    const m=line.match(/(?:^|\s)(\d{8,10})(?!\d)/)
-   if(!m)return /\d+\s*(?:C\b|箱)|\bC\s*\d+/i.test(line)?[line]:[]
+   if(!m)return /[\u3400-\u9fff]{2}/.test(line)&&/(?:^|\s)(?:\d+\s*(?:C|箱)|C\s*\d+)(?=\s|$)/i.test(line)?[line]:[]
    const id=m[1]
    const matches=Object.keys(cp).filter(x=>x.startsWith(id))
+   if(!cp[id]&&(!/[\u3400-\u9fff]{2}/.test(line)||!/(?:\d+\s*[C箱]|C\s*\d+)/i.test(line)))return []
    if(id.length<10&&!matches.length)return []
    const qty=[...new Set([...line.matchAll(/(?:^|\s)(\d{1,4})\s*(?:C|箱)(?=\s|$)/gi)].map(x=>x[1]))]
-   const n=qty.length===1?qty[0]:"?"
+   const n=qty.length===1?qty[0]:!qty.length?line.match(/(?:^|\s)C\s*(\d{1,4})(?=\s|$)/i)?.[1]||"?":"?"
    if(cp[id])return [id+" "+n+"箱"]
    return ["待補 "+id+" "+n+"箱"+(matches.length?" 候選 "+matches.join("/"):"")]
  })
@@ -95,6 +97,12 @@ export default function ReceiptReader({supplierId,supplierName,onLinked,company,
  const [diagnostic,setDiagnostic]=useState("")
  const [status,setStatus]=useState("")
  const [working,setWorking]=useState(false)
+ const [crop,setCrop]=useState<number[]|null>(null)
+ const anchor=useRef<number[]|null>(null)
+ function point(el:HTMLElement,x:number,y:number){
+   const b=el.getBoundingClientRect()
+   return [Math.min(1,Math.max(0,(x-b.left)/b.width)),Math.min(1,Math.max(0,(y-b.top)/b.height))]
+ }
  const [photo,setPhoto]=useState("")
  useEffect(()=>()=>{if(photo)URL.revokeObjectURL(photo)},[photo])
  const [mode,setMode]=useState("")
@@ -115,9 +123,11 @@ export default function ReceiptReader({supplierId,supplierName,onLinked,company,
    let timer=0
    try{
      const image=new Image();image.src=src;await image.decode()
-     const scale=Math.min(1,(tiny?1280:1800)/Math.max(image.width,image.height))
-     const c=document.createElement("canvas");c.width=Math.round(image.width*scale);c.height=Math.round(image.height*scale)
-     const ctx=c.getContext("2d")!;ctx.drawImage(image,0,0,c.width,c.height)
+     const [left,top,width,height]=crop??[0,0,1,1]
+     const w=image.width*width,h=image.height*height
+     const scale=Math.min(1,(tiny?1280:1800)/Math.max(w,h))
+     const c=document.createElement("canvas");c.width=Math.round(w*scale);c.height=Math.round(h*scale)
+     const ctx=c.getContext("2d")!;ctx.drawImage(image,left*image.width,top*image.height,w,h,0,0,c.width,c.height)
      const data=ctx.getImageData(0,0,c.width,c.height)
      c.width=c.height=1;image.removeAttribute("src")
      const worker=new Worker((mobileOCR||basic?"/ocr/reader6-ios4.js":"/ocr/reader6-desktop4.js")+(basic?"?tiny&basic":tiny?"?tiny":""),{type:"module"})
@@ -137,9 +147,9 @@ export default function ReceiptReader({supplierId,supplierName,onLinked,company,
      const table=groupBoxes(boxes)
      show(table.join("\n"))
      if(!company){
-       const data=receiptLines(table)
+       const data=receiptLines(table,units)
        setSheet(data.rows);setBill(data.total);approve(false)
-       setStatus("已擷取 "+data.rows.length+" 行，請比對原單，確認漏列與待補項目。")
+       setStatus("找到 "+data.rows.length+" 筆明細，另有 "+data.skipped.length+" 行數字未帶入。請展開辨識原文核對漏列。")
        return
      }
      const list=printedRows(boxes,cp)??companyRows(table,cp)
@@ -162,7 +172,7 @@ export default function ReceiptReader({supplierId,supplierName,onLinked,company,
    if(f.size>16*1024*1024){setStatus("請選擇 16 MB 以下照片");return}
    if((raw||sheet)&&!confirm("用新照片取代目前辨識文字？"))return
    const src=URL.createObjectURL(f)
-   setPhoto(src);show("");change("");setStatus("");void autoRead(src,true)
+   setDiagnostic("");setCrop(null);setPhoto(src);show("");change("");setStatus("拖曳框選一張單的商品明細，或直接按整張辨識。")
  }
  const units=new Set([...qUnits,"板",...rules.unitDefinitions.filter(u=>u.active).map(u=>u.name)])
  function parse(line:string):{label:string;draft?:Draft}{
@@ -195,18 +205,27 @@ export default function ReceiptReader({supplierId,supplierName,onLinked,company,
  {mode&&<button type="button" disabled={working} className={button} onClick={()=>setMode("")}>收合</button>}</div>
  {[camera,file].map((ref,i)=><input className="hidden" key={i} ref={ref} type="file" accept="image/*" capture={i?undefined:"environment"} onChange={e=>{choose(e.target.files?.[0]);e.target.value=""}}/>)}
  {mode&&<>
- <p className="text-xs text-zinc-400">一次拍一張，讓單據四角入鏡。金額或品號不符時，請對照原單修正。</p>
+ <p className="text-xs text-zinc-400">一次框一張單，只留品名、數量、單價與金額。卜蜂單請連欄位標題和品號一起框。</p>
  <p role="status" className="text-sm text-amber-300">{status}</p>
  {diagnostic&&!working&&<details className="min-w-0 text-sm"><summary>辨識錯誤詳情</summary><pre className="whitespace-pre-wrap break-all text-xs select-text">{diagnostic}</pre></details>}
  {photo&&<>
  <div className="flex gap-2 flex-wrap">
  {working?<button type="button" className={button} onClick={()=>stop.current?.()}>停止辨識</button>:<>
- <button type="button" className={button+" bg-emerald-900"} onClick={()=>void autoRead()}>重新辨識</button>
+ <button type="button" className={button+" bg-emerald-900"} onClick={()=>void autoRead()}>{crop?"辨識框選區域":"整張辨識"}</button>
+ {crop&&<button type="button" className={button} onClick={()=>setCrop(null)}>清除框選</button>}
  <button type="button" className={button} onClick={()=>void autoRead(photo,false,!mobileOCR)}>{mobileOCR?"高精度模式":"輕量模式"}</button></>}
  </div>
- <p className="text-xs text-zinc-400">整張辨識 · PP-OCRv6　手機預設輕量模式。照片留在裝置上，若文字不清可切換高精度重讀。</p>
+ <p className="text-xs text-zinc-400">PP-OCRv6　手機預設輕量模式。照片留在裝置上，若文字不清可切換高精度重讀。</p>
  {seen&&<details><summary>查看辨識原文</summary><pre className="whitespace-pre-wrap break-all text-sm">{seen}</pre></details>}
- <img className="w-full rounded-lg" src={photo} alt="原單核對"/>
+ <div className="relative overflow-hidden select-none" style={{touchAction:working?"auto":"none"}}
+ onPointerDown={e=>{if(working||!e.isPrimary)return;e.currentTarget.setPointerCapture(e.pointerId);anchor.current=point(e.currentTarget,e.clientX,e.clientY)}}
+ onPointerMove={e=>{if(!anchor.current||!e.isPrimary)return
+ const [a,b]=anchor.current,[x,y]=point(e.currentTarget,e.clientX,e.clientY)
+ if(Math.abs(x-a)>.05&&Math.abs(y-b)>.025)setCrop([Math.min(a,x),Math.min(b,y),Math.abs(x-a),Math.abs(y-b)])}}
+ onLostPointerCapture={()=>{anchor.current=null}}>
+ <img draggable={false} className="w-full rounded-lg pointer-events-none" src={photo} alt="原單核對"/>
+ {crop&&<div className="absolute border-2 border-emerald-400 pointer-events-none" style={{left:crop[0]*100+"%",top:crop[1]*100+"%",width:crop[2]*100+"%",height:crop[3]*100+"%",boxShadow:"0 0 0 2000px #0008"}}/>}
+ </div>
  </>}
  {sheet!==null&&!company?<div className="space-y-3">
  <p className="text-sm">逐行對照原單。K、kg 統一顯示公斤，台斤和包裝單位保留原單計價。</p>
@@ -223,6 +242,7 @@ export default function ReceiptReader({supplierId,supplierName,onLinked,company,
  <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
  {(["quantity","unit","price","amount"] as const).map((k,j)=><label key={k} className="text-sm">{["數量","單位","單價","原單小計"][j]}{k==="unit"?<select className={inputClass} value={r.unit} onChange={e=>patch({unit:e.target.value})}><option value="">選單位</option>{[...units].map(u=><option key={u}>{u}</option>)}</select>:<input className={inputClass} inputMode="decimal" value={r[k]} onChange={e=>patch({[k]:e.target.value})}/>}</label>)}
  </div>
+ {r.amount&&sum>0&&Number(r.amount)!==sum&&<p role="alert" className="bg-red-950 rounded p-2 text-red-200">單據讀到 {r.amount} 元，{r.quantity} × {r.price} 算出 {sum} 元。請核對數量、單價和小計。</p>}
  <p className="text-sm">計算小計 {sum.toFixed(2)} 元 <span className="text-amber-300">{issue}</span></p>
  {item&&(!r.amount||r.unit!==item.default_unit||r.printed)&&<label className="block text-sm"><input type="checkbox" checked={r.confirmed} onChange={e=>patch({confirmed:e.target.checked})}/> 已對照原單確認品號、品名、單位及小計</label>}
  </section>})}
@@ -246,7 +266,7 @@ export default function ReceiptReader({supplierId,supplierName,onLinked,company,
  }}/>}</div>)}
  </>}
  {valid&&<label className="block text-sm"><input type="checkbox" checked={approved} onChange={e=>approve(e.target.checked)}/> 已核對 {parsed.length} 項、實收數量、單位及金額，確認無漏列或重複</label>}
- <button type="button" className={button} disabled={!valid||!approved||working} onClick={()=>{apply(parsed.map(x=>x.draft!));change("");setPhoto("");setStatus("");setMode("")}}>帶入明細，尚不入帳</button>
+ <button type="button" className={button} disabled={!valid||!approved||working} onClick={()=>{apply(parsed.map(x=>x.draft!));change("");setPhoto("");setCrop(null);setStatus("");setMode("")}}>帶入明細，尚不入帳</button>
  </>}
  </div>
 }

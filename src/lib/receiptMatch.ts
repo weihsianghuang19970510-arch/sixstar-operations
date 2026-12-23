@@ -41,10 +41,27 @@ export function review(r:ReadLine,items:QItem[],recent:QHistory[],units:Set<stri
  const issue=conflict?"單據品名「"+r.printed+"」與 "+item?.code+" 不同，請查對":!item?"請確認 Q 碼":!units.has(r.unit)?"請選擇原單單位":!sum?"請補正數量和單價":mismatch?"小計與單據不符":!r.confirmed&&r.unit!==item.default_unit?"請確認單位與原單相同":!r.confirmed&&!r.amount?"請確認單據未列小計":""
  return {item,choices,sum,issue}
 }
-export function receiptLines(table:string[]){
- const heading=table.findIndex(s=>/品\s*名|單\s*價|单\s*价/.test(s))
- const rows=table.slice(heading+1)
- const end=rows.findIndex(s=>/合\s*[計计]|總計|总计/.test(s))
- const total=end<0?"":rows[end].replace(/,/g,"").match(/(\d+(?:\.\d+)?)\s*$/)?.[1]||""
- return {total,rows:rows.slice(0,end<0?undefined:end).filter(s=>/\d/.test(s)&&!/日期|電話|單號|台照|No\.|傳真|地址/i.test(s)&&! /^\d{1,2}$/.test(s.trim())).map(readLine)}
+export function isReceiptNote(line:string){
+ const compact=line.replace(/\s/g,"")
+ return /日期|年\d+月|電話|电话|單號|单号|編號|编号|台照|臺照|No\.|傳真|地址|合計|合计|總計|总计|小計|小计|總額|总额|統編|統一編|客戶|客户|稅額|運費|折扣|應收|實收|簽收|签收|簽認|司機|點收|車號|備註|备注|回收|空籃|出貨日|保存期限|有限公司|聯絡|經手|製表|訂單|訂貨|出貨單|配送日|貨款|前欠|結餘|品名.*數量|单价.*金额|單價.*金額/i.test(compact)
+}
+export function receiptLines(table:string[],units:Set<string>){
+ const rows:ReadLine[]=[],skipped:string[]=[]
+ let total="",ended=false
+ for(const line of table){
+   const s=line.normalize("NFKC").trim()
+   if(/^(合\s*[計计]|[總总]\s*[計计額额])/.test(s)){
+     ended=true
+     total=s.replace(/,/g,"").match(/(\d+(?:\.\d+)?)\s*$/)?.[1]||""
+   }
+   if(!/\d/.test(s))continue
+   if(ended||isReceiptNote(s)){skipped.push(line);continue}
+   const row=readLine(s.replace(/^\d{1,2}[.、)]?\s+(?=[\u3400-\u9fffQ])/i,""))
+   if(!row.name.match(/[\u3400-\u9fff]|^Q\d{5}$|[A-Za-z]{2}/i)||!Number(row.quantity)||!units.has(row.unit)||
+      !Number(row.price)||/^\d{6,}/.test(row.name)||/\d{7,}|(?:\d\s*[kK斤包袋盒]\s*\d)/.test(row.name)){
+     skipped.push(line);continue
+   }
+   rows.push(row)
+ }
+ return {total,rows,skipped}
 }
