@@ -232,6 +232,7 @@ async function persist(forms: PurchaseForm[], editingId?: string): Promise<Purch
     const payloads = forms.map((form) => {
       const category = categories.find((item) => item.code === form.category)
       const isQ = form.category === "q_catalog"
+      if (isQ && !editingId) throw new Error("請依進貨分類新增單據")
       if (isQ && (!form.qCode || !form.qUnit?.trim() || !qAmount(form.quantity, form.qPrice)))
         throw new Error("請選擇 Q 碼並輸入數量、單位及單價")
       if (!category || (!isQ && !category.is_active && !editingId)) throw new Error("請選擇有效的分類")
@@ -351,7 +352,7 @@ export function subscribePurchases(callback: () => void): () => void {
 export async function saveSupplier(input: Supplier): Promise<Supplier> {
   const next = { ...input, name: input.name.trim(), categories: [...new Set(input.categories)] }
   if (!next.name) throw new Error("供應商名稱不可空白")
-  if (!next.categories.length) next.categories = ["q_catalog"]
+  if (!next.categories.length || next.categories.includes("q_catalog")) throw new Error("請勾選有效的進貨分類")
   if (supabaseConfigured && supabase) {
     const { data, error } = await supabase.rpc("save_purchase_supplier", {
       p_id: UUID_RE.test(next.id) ? next.id : null,
