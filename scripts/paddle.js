@@ -6,7 +6,7 @@ self.onmessage=async ({data})=>{
  self.fetch=async(input,init)=>{
    const url=typeof input==="string"?input:input instanceof URL?input.href:input.url
    const file=url.split("/").pop()
-   const label=file==="det.tar"?"文字定位模型":file==="rec.tar"?"文字辨識模型":"運算引擎"
+   const label=file.endsWith("det.tar")?"文字定位模型":file.endsWith("rec.tar")?"文字辨識模型":"運算引擎"
    for(let attempt=0;attempt<2;attempt++){
      try{
        self.postMessage({stage:(attempt?"重試下載":"載入")+label+"…"})
@@ -17,8 +17,9 @@ self.onmessage=async ({data})=>{
    }
  }
  const root=location.origin+'/ocr/'
- const models={det:root+'det.tar',rec:root+'rec.tar'}
- const o=await PaddleOCR.create({textDetectionModelName:"PP-OCRv5_mobile_det",textDetectionModelAsset:{url:models.det},textRecognitionModelName:"PP-OCRv5_mobile_rec",textRecognitionModelAsset:{url:models.rec},ortOptions:{backend:"wasm",numThreads:1,proxy:false,wasmPaths:{wasm:root+"ort-wasm-simd-threaded.wasm"}}})
+ const size=self.location.search==="?tiny"?"tiny":"small"
+ const models={det:root+size+'-det.tar',rec:root+size+'-rec.tar'}
+ const o=await PaddleOCR.create({textDetectionModelName:"PP-OCRv6_"+size+"_det",textDetectionModelAsset:{url:models.det},textRecognitionModelName:"PP-OCRv6_"+size+"_rec",textRecognitionModelAsset:{url:models.rec},ortOptions:{backend:"wasm",numThreads:1,proxy:false,wasmPaths:{wasm:root+"ort-wasm-simd-threaded.wasm"}}})
  self.postMessage({ready:true})
  const mat=cv.matFromImageData(data);const [r]=await o.predict(mat);mat.delete()
  self.postMessage({items:r.items})

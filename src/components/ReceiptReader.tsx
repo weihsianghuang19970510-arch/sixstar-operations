@@ -1,5 +1,4 @@
 import {readLine,receiptLines,review,type ReadLine} from "../lib/receiptMatch"
-import ReceiptArea from "./ReceiptArea"
 import {useState, useRef, useEffect} from "react"
 import {qSearch,qUnits,type QItem,type QHistory} from "../lib/qCatalog"
 import type {Product,SystemSettings} from "../types/domain"
@@ -20,6 +19,32 @@ function groupBoxes(boxes:Box[]){
    else rows.push([p])
  }
  return rows.map(r=>r.sort((a,b)=>a.x-b.x).map(p=>p.s).join(" "))
+}
+function printedRows(boxes:Box[]){
+ const parts=boxes.map(b=>({s:b.text.normalize("NFKC").replace(/\s/g,""),score:b.score,
+   x:b.poly.reduce((n,p)=>n+p[0],0)/4,y:b.poly.reduce((n,p)=>n+p[1],0)/4}))
+ const header=parts.find(p=>p.s==="數量"||p.s==="数量")
+ if(!header)return null
+ const unit=parts.find(p=>/^(單位|单位)$/.test(p.s)&&p.x<header.x)
+ const edge=parts.find(p=>/籃數|篮数|轉換值|轉换值/.test(p.s)&&p.x>header.x)
+ const title=parts.find(p=>/產品編號|产品编号/.test(p.s))
+ if(!unit||!edge||!title)return null
+ const order=(a:{y:number},b:{y:number})=>a.y-b.y
+ const ids=parts.filter(p=>/^\d{8,10}$/.test(p.s)&&p.y>title.y&&p.x<unit.x&&Math.abs(p.x-title.x)<(unit.x-title.x)*.28).sort(order)
+ if(!ids.length)return null
+ const span=header.x-unit.x
+ const marks=parts.filter(p=>p.s==="C"&&p.y>unit.y&&Math.abs(p.x-unit.x)<span*.65).sort(order)
+ const nums=parts.filter(p=>/^[1-9]\d{0,3}$/.test(p.s)&&p.y>header.y&&p.x>header.x-span*.28&&p.x<header.x+(edge.x-header.x)*.65).sort(order)
+ const gap=ids.length>1?(ids.at(-1)!.y-ids[0].y)/(ids.length-1):span*.4
+ const aligned=gap>0&&marks.length===ids.length&&nums.length===ids.length&&ids.every((p,i)=>
+   Math.abs(marks[i].y-nums[i].y)<gap*.46&&Math.abs(p.y-marks[i].y)<gap*1.4&&
+   (!i||Math.abs(p.y-ids[i-1].y-(nums[i].y-nums[i-1].y))<gap*.43))
+ return ids.map((p,i)=>{
+   const n=aligned&&nums[i].score>=.65?nums[i].s:"?"
+   if(cp[p.s]&&p.score>=.7)return p.s+" "+n+"箱"
+   const options=Object.keys(cp).filter(k=>k.startsWith(p.s.slice(0,9)))
+   return "待補 "+p.s+" "+n+"箱"+(options.length?" 候選 "+options.join("/"):"")
+ })
 }
 function companyRows(table:string[]){
  return table.flatMap(line=>{
@@ -44,12 +69,6 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
  const [working,setWorking]=useState(false)
  const [photo,setPhoto]=useState("")
  useEffect(()=>()=>{if(photo)URL.revokeObjectURL(photo)},[photo])
- const [pts,mark]=useState<{x:number;y:number}[]>([])
- const needed=company?4:2
- function rect(i:number){
-   const a=pts[i],b=pts[i+1]??a
-   return {x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),w:Math.abs(b.x-a.x),h:Math.abs(b.y-a.y)}
- }
  const [mode,setMode]=useState("")
  const [approved,approve]=useState(false)
  const file=useRef<HTMLInputElement>(null)
@@ -57,25 +76,26 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
  const [sheet,setSheet]=useState<ReadLine[]|null>(null)
  const [bill,setBill]=useState("")
  function change(v:string){setSheet(null);setBill("");setRaw(v);approve(false)}
- const [manual,setManual]=useState(false)
+ const stop=useRef<(()=>void)|null>(null)
  const [seen,show]=useState("")
  const live=useRef<Worker|null>(null)
  useEffect(()=>()=>{live.current?.terminate()},[])
- async function autoRead(src=photo,fresh=false){
+ async function autoRead(src=photo,fresh=false,tiny=false):Promise<void>{
    if(!fresh&&(raw||sheet)&&!confirm("重新辨識會取代目前的文字，繼續？"))return
-   setWorking(true);change("");show("");setStatus("正在載入 PaddleOCR，首次下載較久…")
+   setWorking(true);change("");show("");setStatus(tiny?"正在載入輕量模式…":"正在載入 PP-OCRv6…")
    let timer=0
    try{
      const image=new Image();image.src=src;await image.decode()
-     const scale=Math.min(1,1800/Math.max(image.width,image.height))
+     const scale=Math.min(1,(tiny?1300:1800)/Math.max(image.width,image.height))
      const c=document.createElement("canvas");c.width=Math.round(image.width*scale);c.height=Math.round(image.height*scale)
      const ctx=c.getContext("2d")!;ctx.drawImage(image,0,0,c.width,c.height)
      const data=ctx.getImageData(0,0,c.width,c.height)
      c.width=c.height=1;image.removeAttribute("src")
-     const worker=new Worker("/ocr/paddle-v3.js",{type:"module"})
+     const worker=new Worker("/ocr/reader6.js"+(tiny?"?tiny":""),{type:"module"})
      live.current=worker
      const boxes=await new Promise<Box[]>((resolve,reject)=>{
-       timer=window.setTimeout(()=>reject(new Error("辨識逾時")),150000)
+       stop.current=()=>reject(new Error("已停止"))
+       timer=window.setTimeout(()=>reject(new Error("辨識逾時")),110000)
        worker.onerror=e=>reject(new Error("辨識程式載入失敗 "+(e.message||"（請確認裝置記憶體與網路）")))
        worker.onmessage=e=>{
          if(e.data.stage)setStatus(e.data.stage)
@@ -93,63 +113,25 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
        setStatus("已擷取 "+data.rows.length+" 行，請比對原單，確認漏列與待補項目。")
        return
      }
-     const list=companyRows(table)
+     const list=printedRows(boxes)??companyRows(table)
      change(list.join("\n"))
-     setStatus(list.length?"找到 "+list.length+" 行候選。請比對原圖，補齊漏列及待補欄位，配貨量須確認實收。":"未找到可辨識明細，請改用框選或文字貼上。")
-   }catch(e){setStatus((e instanceof Error?e.message:"辨識失敗")+"，請改用下方框選或文字貼上。");setManual(true)}
-   finally{clearTimeout(timer);live.current?.terminate();live.current=null;setWorking(false)}
- }
- async function scan(source:string){
-   if((raw||sheet)&&!confirm("重新辨識會取代目前文字，繼續？"))return
-   change("")
-   setWorking(true);setStatus("載入本機辨識工具…")
-   let worker:import("tesseract.js").Worker|undefined
-   try{
-     const img=new Image();img.src=source;await img.decode()
-     function crop(i:number){
-       const r=rect(i),w=r.w*img.width,h=r.h*img.height
-       const scale=Math.min(company?3:2,2600/Math.max(w,h))
-       const c=document.createElement("canvas"),ctx=c.getContext("2d")!
-       c.width=Math.round(w*scale)+48;c.height=Math.round(h*scale)+48
-       ctx.fillStyle="white";ctx.fillRect(0,0,c.width,c.height)
-       ctx.drawImage(img,r.x*img.width,r.y*img.height,w,h,24,24,c.width-48,c.height-48)
-       const image=ctx.getImageData(24,24,c.width-48,c.height-48),d=image.data
-       const hist=new Uint32Array(256)
-       for(let k=0;k<d.length;k+=4){d[k]=d[k]*.299+d[k+1]*.587+d[k+2]*.114;hist[d[k]]++}
-       let lo=0,hi=255,l=0,histop=0
-       while(lo<254&&(l+=hist[lo])<d.length*.005)lo++
-       while(hi>lo&&(histop+=hist[hi])<d.length*.025)hi--
-       for(let k=0;k<d.length;k+=4)d[k]=d[k+1]=d[k+2]=(d[k]-lo)*255/Math.max(1,hi-lo)
-       ctx.putImageData(image,24,24);return c
+     setStatus(list.length?"找到 "+list.length+" 行候選。請比對原圖，補齊漏列及待補欄位，配貨量須確認實收。":"未找到可辨識明細，請用輕量模式或文字貼上。")
+    }catch(e){
+     const reason=e instanceof Error?e.message:"辨識失敗"
+     if(!tiny&&reason!=="已停止"&&live.current){
+       clearTimeout(timer);live.current.terminate();live.current=null
+       await autoRead(src,true,true);return
      }
-     const {createWorker,PSM}=await import("tesseract.js")
-     const root=location.origin+"/ocr"
-     worker=await createWorker(company?"eng":["chi_tra","eng"],1,{
-       workerPath:root+"/worker.min.js",corePath:root,langPath:root,
-       logger:m=>{if(m.status==="recognizing text")setStatus("辨識中 "+Math.round(m.progress*100)+"%")}
-     })
-     await worker.setParameters({tessedit_pageseg_mode:PSM.SINGLE_BLOCK,preserve_interword_spaces:"1",...(company?{tessedit_char_whitelist:"0123456789"}:{})})
-     const result=await worker.recognize(crop(0))
-     const rows=result.data.text.split(/\n/).map(x=>x.trim()).filter(Boolean)
-     if(company){
-       const ids=rows.map(x=>x.replace(/\s/g,""))
-       const nums=(await worker.recognize(crop(2))).data.text.split(/\n/).map(x=>x.trim()).filter(Boolean)
-       const aligned=ids.length===nums.length&&nums.every(x=>/^[1-9]\d{0,3}$/.test(x))
-       change(ids.map((id,i)=>(/^\d{10}$/.test(id)?id:"待補品號")+" "+(aligned?nums[i]:"?")+"箱").join("\n"))
-       setStatus("品號 "+ids.length+" 行、箱數 "+nums.length+" 行。"+(aligned&&ids.length?"請逐行核對品號、箱數及漏列。":"未自動配對，請重選範圍或手動補齊。"))
-     }else{
-       const data=receiptLines(rows)
-       setSheet(data.rows);setBill(data.total);approve(false);setStatus("已擷取 "+data.rows.length+" 行，請逐項核對。")
-     }
-   }catch{setStatus("無法辨識，請改用 JPG、PNG 或貼上文字。")}
-   finally{setWorking(false);void worker?.terminate()}
+     setStatus(reason==="已停止"?reason:reason+"，請改用文字貼上。")
+   }
+   finally{stop.current=null;clearTimeout(timer);live.current?.terminate();live.current=null;setWorking(false)}
  }
  function choose(f?:File){
    if(!f)return
    if(f.size>16*1024*1024){setStatus("請選擇 16 MB 以下照片");return}
    if((raw||sheet)&&!confirm("用新照片取代目前辨識文字？"))return
    const src=URL.createObjectURL(f)
-   setPhoto(src);show("");setManual(false);mark([]);change("");setStatus("");void autoRead(src,true)
+   setPhoto(src);show("");change("");setStatus("");void autoRead(src,true)
  }
  const units=new Set([...qUnits,"板",...rules.unitDefinitions.filter(u=>u.active).map(u=>u.name)])
  function parse(line:string):{label:string;draft?:Draft}{
@@ -182,22 +164,18 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
  {mode&&<button type="button" disabled={working} className={button} onClick={()=>setMode("")}>收合</button>}</div>
  {[camera,file].map((ref,i)=><input className="hidden" key={i} ref={ref} type="file" accept="image/*" capture={i?undefined:"environment"} onChange={e=>{choose(e.target.files?.[0]);e.target.value=""}}/>)}
  {mode&&<>
- <p className="text-xs text-zinc-400">每次一張，請先裁掉多餘背景。照片僅在本機處理，首次需下載字庫。手寫建議貼上文字。</p>
+ <p className="text-xs text-zinc-400">一次拍一張，讓單據四角入鏡。金額或品號不符時，請對照原單修正。</p>
  <p role="status" className="text-sm text-amber-300">{status}</p>
  {photo&&<>
- <div className="flex flex-wrap gap-2"><button type="button" disabled={working} className={button+" bg-emerald-900"} onClick={()=>{setManual(false);void autoRead()}}>PaddleOCR 重新辨識</button>
- <button type="button" disabled={working} className={button} onClick={()=>setManual(!manual)}>{manual?"收起框選":"備用框選辨識"}</button></div>
- <p className="text-xs text-zinc-400">首次載入約 46 MB，建議使用 Wi-Fi。照片留在裝置上。手寫單請逐項核對。</p>
+ <div className="flex gap-2 flex-wrap">
+ {working?<button type="button" className={button} onClick={()=>stop.current?.()}>停止辨識</button>:<>
+ <button type="button" className={button+" bg-emerald-900"} onClick={()=>void autoRead()}>重新辨識</button>
+ <button type="button" className={button} onClick={()=>void autoRead(photo,false,true)}>輕量模式</button></>}
+ </div>
+ <p className="text-xs text-zinc-400">整張辨識 · PP-OCRv6　首次約 56 MB，建議使用 Wi-Fi。照片只在本機處理，記憶體不足可改用輕量模式。</p>
  {seen&&<details><summary>查看辨識原文</summary><pre className="whitespace-pre-wrap break-all text-sm">{seen}</pre></details>}
- {!manual&&<img className="w-full" src={photo} alt="原單核對"/>}
+ <img className="w-full rounded-lg" src={photo} alt="原單核對"/>
  </>}
- {photo&&manual&&<>
- <p className="text-sm text-emerald-300">{pts.length===needed?"請確認框選範圍，再按開始辨識。":"點選"+(company?(pts.length<2?"產品編號欄（只框十碼）":"箱數欄（只框數字，不含 C）"):"印刷明細區")+"的"+(pts.length%2?"右下角":"左上角")}，排除格線、標題與合計。</p>
- <ReceiptArea photo={photo} pts={pts} needed={needed} disabled={working} update={v=>{mark(v);approve(false)}}/>
- <div className="flex gap-2"><button type="button" className={button} disabled={working||!pts.length} onClick={()=>mark(pts.slice(0,-1))}>上一步</button>
- <button type="button" className={button} disabled={working} onClick={()=>mark([])}>重選</button>
- <button type="button" className={button} disabled={working||pts.length!==needed||pts.some((_,i)=>i%2===0&&(rect(i).w<.006||rect(i).h<.006))} onClick={()=>void scan(photo)}>開始辨識</button></div></>}
-
  {sheet!==null&&!company?<div className="space-y-3">
  <p className="text-sm">逐行對照原單。K、kg 統一顯示公斤，台斤和包裝單位保留原單計價。</p>
  {sheet.map((r,i)=>{
