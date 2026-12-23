@@ -353,6 +353,7 @@ async function loadDbPurchaseCategories() {
   const { data, error } = await supabase
     .from("purchase_categories")
     .select("code,name,is_active,counts_as_food_cost,is_packaging,legacy_cost_bucket")
+    .neq("code", "q_catalog")
     .is("deleted_at", null)
     .order("sort_order")
   if (error) throw error
@@ -495,6 +496,7 @@ async function syncPurchaseCategories(settings: SystemSettings) {
   const { data: existing, error } = await supabase
     .from("purchase_categories")
     .select("id,code")
+    .neq("code", "q_catalog")
     .is("deleted_at", null)
   if (error) throw error
   const keep = new Set<string>()

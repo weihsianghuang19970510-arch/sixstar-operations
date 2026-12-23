@@ -1,3 +1,4 @@
+import { qAmount } from "../lib/qCatalog"
 import { readPages } from "./readPages"
 import { currentBucket, draftBucket, supplierMatches } from "../lib/purchaseCosts"
 import {
@@ -36,6 +37,10 @@ function readLocalPurchases(): PurchaseRecord[] {
 }
 
 export interface PurchaseForm {
+  qCode?: string
+  qUnit?: string
+  qPrice?: string
+  qQuery?: string
   purchaseDate: string
   storeId: string
   category: PurchaseCategory
@@ -51,6 +56,13 @@ type CategoryMap = Map<string, PurchaseCategory>
 
 const fromRow = (row: Record<string, unknown>, categories: CategoryMap): PurchaseRecord => ({
   id: String(row.id),
+  receiptId: row.receipt_id ? String(row.receipt_id) : undefined,
+  qCode: row.q_code ? String(row.q_code) : undefined,
+  qKind: (row.q_kind_snapshot ?? undefined) as PurchaseRecord["qKind"],
+  qCategory: row.q_code ? String(row.category_name_snapshot) : undefined,
+  qDetail: row.q_detail_snapshot ? String(row.q_detail_snapshot) : undefined,
+  qUnitPrice: row.q_unit_price == null ? undefined : Number(row.q_unit_price),
+  costUnit: row.q_base_unit_snapshot ? String(row.q_base_unit_snapshot) : undefined,
   purchaseDate: String(row.purchase_date),
   storeId: String(row.store_id),
   category: categories.get(String(row.category_id)) ?? "other",
@@ -216,12 +228,16 @@ async function persist(forms: PurchaseForm[], editingId?: string): Promise<Purch
   if (supabaseConfigured && supabase) {
     const categories = await loadCategoryRows()
     const map: CategoryMap = new Map(categories.map((r) => [String(r.id), String(r.code)]))
+    const receiptId = editingId ? undefined : crypto.randomUUID()
     const payloads = forms.map((form) => {
       const category = categories.find((item) => item.code === form.category)
-      if (!category || (!category.is_active && !editingId)) throw new Error("請選擇有效的分類")
+      const isQ = form.category === "q_catalog"
+      if (isQ && (!form.qCode || !form.qUnit?.trim() || !qAmount(form.quantity, form.qPrice)))
+        throw new Error("請選擇 Q 碼並輸入數量、單位及單價")
+      if (!category || (!isQ && !category.is_active && !editingId)) throw new Error("請選擇有效的分類")
       const company = form.category === "company"
       const amount = parseMoney(form.amount)
-      if (!company && amount <= 0) throw new Error("請輸入大於零的金額")
+      if (!company && !isQ && amount <= 0) throw new Error("請輸入大於零的金額")
       if (!form.supplierId && !editingId) throw new Error("請先選擇供應商")
       return {
         purchase_date: form.purchaseDate,
@@ -230,8 +246,10 @@ async function persist(forms: PurchaseForm[], editingId?: string): Promise<Purch
         supplier_id: form.supplierId || null,
         product_id: company ? form.productId : null,
         unit_id: company ? form.purchaseUnitId : null,
-        quantity: company ? Number(form.quantity) : null,
-        amount: company ? 0 : amount,
+        quantity: company || isQ ? Number(form.quantity) : null,
+        amount: company || isQ ? 0 : amount,
+        ...(receiptId ? { receipt_id: receiptId } : {}),
+        ...(isQ ? { q_code: form.qCode, unit_name_snapshot: form.qUnit?.trim(), q_unit_price: Number(form.qPrice) } : {}),
         note: form.note.trim() || null,
       }
     })
@@ -243,6 +261,7 @@ async function persist(forms: PurchaseForm[], editingId?: string): Promise<Purch
     if (data.length !== forms.length) throw new Error("回傳筆數不符，請先查詢進貨紀錄，避免重複送出")
     return data.map((row) => fromRow(row, map))
   }
+  if (forms.some(form => form.category === "q_catalog")) throw new Error("請連線後再儲存 Q 碼")
   const list = readLocalPurchases()
   const original = editingId ? list.find((r) => r.id === editingId) : undefined
   if (editingId && !original) throw new Error("找不到這筆進貨紀錄")

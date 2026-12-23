@@ -176,7 +176,14 @@ export const DEFAULT_UNIT_DEFINITIONS: UnitDefinition[] = [
   { id: "inch", name: "英吋", dimension: "length", active: true, sortOrder: 740 },
 ]
 
+export type QKind = "食材" | "餐點包材" | "飲品" | "飲品包材" | "營運用品" | "保留" | "停用"
 export interface PurchaseRecord {
+  qCode?: string
+  qKind?: QKind
+  qCategory?: string
+  qDetail?: string
+  qUnitPrice?: number
+  receiptId?: string
   id: ID
   purchaseDate: ISODate
   storeId: ID
