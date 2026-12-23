@@ -1,0 +1,1 @@
+alter table public.q_purchase_items add column supplier_names jsonb not null default '{}'::jsonb check(jsonb_typeof(supplier_names)='object');

@@ -379,7 +379,7 @@ export default function PurchasesPage() {
               <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-amber-300">{qError}
                 <SecondaryButton onClick={()=>setRevision(n=>n+1)}>重讀品項</SecondaryButton>
               </div>}
-            {!original && firstVendor && first.storeId && <ReceiptReader key={first.storeId+first.supplierId+first.purchaseDate}
+            {!original && firstVendor && first.storeId && <ReceiptReader supplierId={first.supplierId} supplierName={firstVendor.name} onLinked={next=>setItems(prev=>prev.map(x=>x.code===next.code?next:x))} key={first.storeId+first.supplierId+first.purchaseDate}
               company={first.category==="company"} products={products} items={items} rules={rules} recent={recent}
               apply={drafts=>{
                 const keep=entries.filter(r=>r.productId||r.qCode||r.qQuery||r.quantity||r.note||r.amount)
@@ -405,7 +405,7 @@ export default function PurchasesPage() {
                   </div>
                   <div className="grid min-w-0 gap-4 md:grid-cols-2">
                     {row.category==="q_catalog" ? (
-                      <QPurchaseFields index={index} items={items} row={row} item={item} original={original}
+                      <QPurchaseFields index={index} items={items.map(x=>({...x,aliases:[x.aliases,x.supplier_names?.[first.supplierId]].filter(Boolean).join("、")}))} row={row} item={item} original={original}
                         recent={recent} units={rules.unitDefinitions.filter(u=>u.active).map(u=>u.name)}
                         update={update} onNext={original?undefined:addLine}/>
                     ) : row.category==="company" ? (

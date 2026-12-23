@@ -279,6 +279,7 @@ function normalizeProduct(input: Partial<Product> & { id: string; name: string }
     code: input.code?.trim() || input.id,
     name: input.name,
     category: input.category ?? "other",
+    receiptKeywords: input.receiptKeywords ?? "",
     packagingSpec: input.packagingSpec ?? "",
     unitsPerBox: n(input.unitsPerBox) ?? legacyUnitsPerBox,
     unitsPerPack: n(input.unitsPerPack) ?? legacyUnitsPerPack,
@@ -655,7 +656,7 @@ export async function getProducts(includeInactive = false): Promise<Product[]> {
     let query = supabase
       .from("products")
       .select(
-        "id,code,name,category,packaging_spec,units_per_box,units_per_pack,units_per_portion,base_unit_id,reference_cost,stock_deduction_per_meal,is_active",
+        "id,code,name,category,receipt_keywords,packaging_spec,units_per_box,units_per_pack,units_per_portion,base_unit_id,reference_cost,stock_deduction_per_meal,is_active",
       )
       .is("deleted_at", null)
       .order("sort_order")
@@ -683,6 +684,7 @@ export async function getProducts(includeInactive = false): Promise<Product[]> {
           code: String(row.code),
           name: String(row.name),
           category: row.category as ProductCategory,
+          receiptKeywords: String(row.receipt_keywords ?? ""),
           packagingSpec: String(row.packaging_spec ?? ""),
           unitsPerBox: n(row.units_per_box),
           unitsPerPack: n(row.units_per_pack),
@@ -840,6 +842,7 @@ export async function saveProduct(input: Product): Promise<Product> {
       code: next.code,
       name: next.name,
       category: next.category,
+      receipt_keywords: (next.receiptKeywords ?? "").trim(),
       packaging_spec: next.packagingSpec || null,
       units_per_box: next.unitsPerBox ?? null,
       units_per_pack: next.unitsPerPack ?? null,

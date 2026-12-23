@@ -5,6 +5,7 @@ export type QItem = {
   code: string
   name: string
   aliases: string
+  supplier_names?: Record<string,string>
   kind: QKind
   category: string
   detail: string

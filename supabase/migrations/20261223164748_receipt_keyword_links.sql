@@ -1,0 +1,4 @@
+alter table public.products add column receipt_keywords text not null default '' check (length(receipt_keywords)<=1000);
+update public.products p set receipt_keywords=m.keywords from (values
+('P004','6508000432、加州田園雞腿排'),('P002','6508000492、裹粉預炸香雞排'),('P008','6508000530、泰式椒麻雞(雞腿肉)'),('P009','6508000536、泰式椒麻雞(醬汁)'),('P010','6021000122、泰式打拋豬肉醬'),('P003','6508000502、全熟排骨(古早味)'),('P001','6508000512、裹粉預炸骨腿')) as m(code,keywords) where p.code=m.code and p.deleted_at is null;
+update public.q_purchase_items q set aliases=m.words,updated_at=now() from (values ('Q20015','高力、高丽菜'),('Q20047','紅K、红K、红萝卜'),('Q25006','大板豆腐')) as m(code,words) where q.code=m.code and q.aliases='' and q.is_active;

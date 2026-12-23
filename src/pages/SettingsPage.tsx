@@ -2022,11 +2022,12 @@ export default function SettingsPage({
                           onChange={(e) => updateProduct(p.id, { code: e.target.value })}
                         />
                         <span className="product-mobile-label">品項名稱</span>
-                        <input
+                        <div><input
                           className={inputClass}
                           value={p.name}
                           onChange={(e) => updateProduct(p.id, { name: e.target.value })}
-                        />
+                        /><label className="block mt-2 text-xs text-zinc-400">卜蜂品號／單據別名
+<input className={inputClass} placeholder="多筆用、分隔" value={p.receiptKeywords??""} onChange={e=>updateProduct(p.id,{receiptKeywords:e.target.value})}/></label></div>
                         <span className="product-mobile-label">分類</span>
                         <select
                           className={inputClass}

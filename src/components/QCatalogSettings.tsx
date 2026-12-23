@@ -35,6 +35,7 @@ export default function QCatalogSettings({suppliers,editable,units,canExport}:{
   suppliers:Supplier[];editable:boolean;units:string[];canExport:boolean
 }) {
   const [items,setItems]=useState<QItem[]>([])
+  const [vendor,setVendor]=useState("")
   const [query,setQuery]=useState("")
   const [scope,setScope]=useState("")
   const [category,setCategory]=useState("")
@@ -112,6 +113,13 @@ export default function QCatalogSettings({suppliers,editable,units,canExport}:{
               onChange={e=>change({code:e.target.value.normalize("NFKC").toUpperCase()})}/></Field>
             <Field label="驗收品名"><input className={inputClass} value={draft.name} onChange={e=>change({name:e.target.value})}/></Field>
             <Field label="別名與關鍵字"><input className={inputClass} value={draft.aliases} onChange={e=>change({aliases:e.target.value})}/></Field>
+            <Field label="供應商專用別名／品號">
+              <select className={inputClass} value={vendor} onChange={e=>setVendor(e.target.value)}>
+                <option value="">選擇供應商</option>
+                {suppliers.filter(s=>!s.categories.includes("company")).map(s=><option key={s.id} value={s.id}>{s.name}{draft.supplier_names?.[s.id]?"（已設定）":""}</option>)}
+              </select>
+              {vendor&&<input className={inputClass} placeholder="填單據品名，多筆用、分隔" value={draft.supplier_names?.[vendor]??""} onChange={e=>change({supplier_names:{...draft.supplier_names,[vendor]:e.target.value}})}/>}
+            </Field>
             <Field label="常用單位"><input className={inputClass} list="q-units" maxLength={20} value={draft.default_unit}
               placeholder="由店長選擇" onChange={e=>change({default_unit:e.target.value})}/></Field>
             <Field label="成本歸屬">

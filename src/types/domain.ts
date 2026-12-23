@@ -243,6 +243,7 @@ export interface Product {
   code: string
   name: string
   category: ProductCategory
+  receiptKeywords?: string
   packagingSpec: string
   /** 第一層包裝倍率；目前品牌資料多數代表每箱有幾包。 */
   unitsPerBox?: number

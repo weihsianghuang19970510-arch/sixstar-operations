@@ -21,15 +21,23 @@ export function readLine(source:string):ReadLine{
  }else if(code){row.name="Q"+code[1];row.printed=rest}
  return row
 }
-export function review(r:ReadLine,items:QItem[],recent:QHistory[],units:Set<string>){
+export function words(value=""){return value.split(/[,，、;；|\n]+/).map(x=>x.trim()).filter(Boolean)}
+export function labelKey(s:string){return s.normalize("NFKC").toLowerCase().replace(/[\s\-·]+/g,"")}
+export function review(r:ReadLine,items:QItem[],recent:QHistory[],units:Set<string>,supplierId=""){
  const key=normalizeQ(r.name)
  const hint=aliases[key]||r.name
- const exact=items.filter(x=>key&&(x.code.toLowerCase()===key||x.code.slice(1)===key||normalizeQ(x.name)===key||x.aliases.split(/[,，、;；|\n]/).some(a=>normalizeQ(a)===key)))
- const choices=hint?qSearch(items,hint,recent):[]
+ const vendor=(x:QItem)=>words(x.supplier_names?.[supplierId]).map(labelKey)
+ const label=labelKey(r.name)
+ const active=items.filter(x=>x.is_active!==false)
+ const codes=active.filter(x=>x.code.toLowerCase()===key||x.code.slice(1)===key)
+ const linked=active.filter(x=>label&&vendor(x).includes(label))
+ const exact=codes.length?codes:linked.length?linked:active.filter(x=>key&&(normalizeQ(x.name)===key||words(x.aliases).some(a=>normalizeQ(a)===key)))
+ const partial=active.filter(x=>[...vendor(x),...words(x.aliases).map(labelKey),labelKey(x.name)].some(w=>w.length>=2&&label.includes(w)))
+ const choices=[...new Set([...exact,...partial,...(hint?qSearch(active,hint,recent):[])])]
  const item=exact.length===1?exact[0]:undefined
  const sum=qAmount(r.quantity,r.price)
  const mismatch=r.amount!==""&&(!/^\d+(?:\.\d{1,2})?$/.test(r.amount)||Number(r.amount)!==sum)
- const conflict=r.printed&&item&&normalizeQ(r.printed)!==normalizeQ(item.name)&&!item.aliases.split(/[,，、;；|\n]/).some(x=>normalizeQ(x)===normalizeQ(r.printed))
+ const conflict=r.printed&&item&&!vendor(item).includes(labelKey(r.printed))&&normalizeQ(r.printed)!==normalizeQ(item.name)&&!item.aliases.split(/[,，、;；|\n]/).some(x=>normalizeQ(x)===normalizeQ(r.printed))
  const issue=conflict?"單據品名「"+r.printed+"」與 "+item?.code+" 不同，請查對":!item?"請確認 Q 碼":!units.has(r.unit)?"請選擇原單單位":!sum?"請補正數量和單價":mismatch?"小計與單據不符":!r.confirmed&&r.unit!==item.default_unit?"請確認單位與原單相同":!r.confirmed&&!r.amount?"請確認單據未列小計":""
  return {item,choices,sum,issue}
 }

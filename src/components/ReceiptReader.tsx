@@ -1,3 +1,6 @@
+import {useModulePermissions} from "../context/PermissionContext"
+import {saveQItem} from "../data/qCatalog"
+import {words,labelKey} from "../lib/receiptMatch"
 import {readLine,receiptLines,review,type ReadLine} from "../lib/receiptMatch"
 import {useState, useRef, useEffect} from "react"
 import {qSearch,qUnits,type QItem,type QHistory} from "../lib/qCatalog"
@@ -6,7 +9,20 @@ import {getProductPurchaseUnits} from "../data/settings"
 import {inputClass} from "./ui"
 
 const mobileOCR=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1)
-const cp:Record<string,string>={"6508000432":"P004","6508000492":"P002","6508000530":"P008","6508000536":"P009","6021000122":"P010","6508000502":"P003","6508000512":"P001"}
+function Picker({options,pick,kind}:{options:{code:string;name:string;keywords?:string}[];pick:(code:string)=>void;kind:string}){
+ const [term,setTerm]=useState("")
+ const [open,toggle]=useState(false)
+ const list=open?options.filter(x=>labelKey(x.code+x.name+(x.keywords||"")).includes(labelKey(term))):[]
+ return <details className="my-1" onToggle={e=>toggle(e.currentTarget.open)}><summary className="cursor-pointer py-2 text-emerald-300">搜尋／更換 {kind} 碼品項</summary>
+ <input type="search" className={inputClass+" text-base"} placeholder="輸入品名、別名或編號" value={term} onChange={e=>setTerm(e.target.value)}/>
+ <div className="max-h-48 overflow-y-auto">{list.slice(0,40).map(x=><button type="button" className="block w-full text-left border-b border-zinc-700 py-3" key={x.code} onClick={e=>{e.currentTarget.closest("details")?.removeAttribute("open");setTerm("");pick(x.code)}}>{x.code} · {x.name}</button>)}
+ {!list.length?"查無品項，請換個關鍵字":list.length>40?"請輸入更多字縮小範圍":""}</div></details>
+}
+function byName(line:string,products:Product[]){
+ const key=labelKey(line)
+ const hits=products.filter(p=>[p.name,...words(p.receiptKeywords)].some(w=>w.length>=2&&!/^\d+$/.test(w)&&key.includes(labelKey(w))))
+ return hits.length===1?hits[0]:undefined
+}
 type Box={text:string;score:number;poly:number[][]}
 function groupBoxes(boxes:Box[]){
  const parts=boxes.map(b=>{
@@ -21,7 +37,7 @@ function groupBoxes(boxes:Box[]){
  }
  return rows.map(r=>r.sort((a,b)=>a.x-b.x).map(p=>p.s).join(" "))
 }
-function printedRows(boxes:Box[]){
+function printedRows(boxes:Box[],cp:Record<string,string>){
  const parts=boxes.map(b=>({s:b.text.normalize("NFKC").replace(/\s/g,""),score:b.score,
    x:b.poly.reduce((n,p)=>n+p[0],0)/4,y:b.poly.reduce((n,p)=>n+p[1],0)/4}))
  const header=parts.find(p=>p.s==="數量"||p.s==="数量")
@@ -47,10 +63,10 @@ function printedRows(boxes:Box[]){
    return "待補 "+p.s+" "+n+"箱"+(options.length?" 候選 "+options.join("/"):"")
  })
 }
-function companyRows(table:string[]){
+function companyRows(table:string[],cp:Record<string,string>){
  return table.flatMap(line=>{
    const m=line.match(/(?:^|\s)(\d{8,10})(?!\d)/)
-   if(!m)return []
+   if(!m)return /\d+\s*(?:C\b|箱)|\bC\s*\d+/i.test(line)?[line]:[]
    const id=m[1]
    const matches=Object.keys(cp).filter(x=>x.startsWith(id))
    if(id.length<10&&!matches.length)return []
@@ -62,9 +78,19 @@ function companyRows(table:string[]){
 }
 type Draft={quantity:string; productId?:string; purchaseUnitId?:string; qCode?:string; qPrice?:string; qUnit?:string}
 const button="rounded-lg border border-zinc-600 px-3 py-2 text-sm text-white hover:border-emerald-400 disabled:opacity-40"
-export default function ReceiptReader({company,products,items,rules,recent,apply}:{
- company:boolean;products:Product[];items:QItem[];rules:SystemSettings;recent:QHistory[];apply:(rows:Draft[])=>void
+export default function ReceiptReader({supplierId,supplierName,onLinked,company,products,items,rules,recent,apply}:{
+ supplierId:string;supplierName:string;onLinked:(x:QItem)=>void;company:boolean;products:Product[];items:QItem[];rules:SystemSettings;recent:QHistory[];apply:(rows:Draft[])=>void
 }){
+ const canLink=useModulePermissions("settings").update
+ const cp:Record<string,string>={}
+ for(const p of products)for(const w of words(p.receiptKeywords))if(/^\d{10}$/.test(w))cp[w]=w in cp&&cp[w]!==p.code?"":p.code
+ const qOptions=(top:QItem[])=>[...new Set([...top,...items])].filter(x=>x.is_active!==false).map(x=>({code:x.code,name:x.name,keywords:x.aliases+" "+(x.supplier_names?.[supplierId]||"")}))
+ async function link(item:QItem,name:string){
+   if(items.some(x=>x.code!==item.code&&words(x.supplier_names?.[supplierId]).some(w=>labelKey(w)===labelKey(name))))return alert("此供應商的別名已連到其他商品，請先到 Q 碼設定修正")
+   if(!confirm(supplierName+" 的「"+name+"」以後對應 "+item.code+" "+item.name+"？"))return
+   try{onLinked(await saveQItem({...item,supplier_names:{...item.supplier_names,[supplierId]:[...words(item.supplier_names?.[supplierId]),name].join("、")}}));approve(false);setStatus("已記住供應商品名")}
+   catch{alert("別名儲存失敗，請重新整理並確認設定權限")}
+ }
  const [raw,setRaw]=useState("")
  const [diagnostic,setDiagnostic]=useState("")
  const [status,setStatus]=useState("")
@@ -116,7 +142,7 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
        setStatus("已擷取 "+data.rows.length+" 行，請比對原單，確認漏列與待補項目。")
        return
      }
-     const list=printedRows(boxes)??companyRows(table)
+     const list=printedRows(boxes,cp)??companyRows(table,cp)
      change(list.join("\n"))
      setStatus(list.length?"找到 "+list.length+" 行候選。請比對原圖，補齊漏列及待補欄位，配貨量須確認實收。":"未找到可辨識明細，請用輕量模式或文字貼上。")
     }catch(e){
@@ -146,19 +172,19 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
      const id=s.match(/\b\d{10}|\bP\d{3}\b/i)?.[0].toUpperCase()
      const tail=id?s.slice(s.indexOf(id)+id.length):s
      const n=tail.match(/(?:^|\s)(\d+)\s*(?:C|箱)(?=\s|$)/i)?.[1]??tail.match(/(?:^|\s)(?:C|箱)\s*(\d+)(?=\s|$)/i)?.[1]
-     const p=products.find(x=>x.code===(id?(cp[id]??id):""))
+     const p=id?products.find(x=>x.code===(cp[id]??id)):byName(s,products)
      if(!p||!n||!Number(n)||line.includes("待補"))return {label:"請填公司品號與箱數，例如 P004 4箱"}
      const box=getProductPurchaseUnits(p,rules).find(x=>x.label==="箱")
      if(!box)return {label:"此品項未設定箱入數"}
      return {label:p.code+" "+p.name+" × "+n+" 箱 → "+Number(n)*box.factorToCostUnit+p.unit,draft:{productId:p.id,purchaseUnitId:box.unitId,quantity:n}}
    }
    const r=readLine(s)
-   const {item,issue,sum}=review({...r,confirmed:!r.printed},items,recent,units)
+   const {item,issue,sum}=review({...r,confirmed:!r.printed},items,recent,units,supplierId)
    if(!item||issue)return {label:issue+" "+qSearch(items,r.name,recent).slice(0,3).map(x=>x.code+" "+x.name).join(" / ")}
    return {label:item.code+" "+item.name+" · "+r.quantity+r.unit+" × "+r.price+" = "+sum,draft:{qCode:item.code,qUnit:r.unit,qPrice:r.price,quantity:r.quantity}}
  }
  const lines=raw.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
- const reviews=(sheet||[]).map(r=>review(r,items,recent,units))
+ const reviews=(sheet||[]).map(r=>review(r,items,recent,units,supplierId))
  const sheetSum=reviews.reduce((n,x)=>n+Math.round(x.sum*100),0)/100
  const badBill=bill!==""&&Number(bill)!==sheetSum
  const parsed=sheet?sheet.map((r,i)=>({label:reviews[i].issue,draft:reviews[i].issue?undefined:{qCode:reviews[i].item?.code,qUnit:r.unit,qPrice:r.price,quantity:r.quantity}})):lines.length<=100?lines.map(parse):[]
@@ -186,11 +212,14 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
  <p className="text-sm">逐行對照原單。K、kg 統一顯示公斤，台斤和包裝單位保留原單計價。</p>
  {sheet.map((r,i)=>{
  const {item,choices,sum,issue}=reviews[i]
+ const original=readLine(r.source)
+ const alias=original.name.trim()
  const patch=(x:Partial<ReadLine>)=>{setSheet(sheet.map((a,j)=>i===j?{...a,confirmed:false,...x}:a));approve(false)}
  return <section key={i} className="rounded-lg border border-zinc-700 p-3 space-y-2">
  <div className="flex justify-between text-xs text-zinc-400"><span className="break-all">{i+1} · {r.source}</span><button type="button" className="shrink-0 px-2" onClick={()=>{setSheet(sheet.filter((_,j)=>j!==i));approve(false)}}>移除此行</button></div>
- <label className="block text-sm">Q 碼或品名<input className={inputClass} value={r.name} onChange={e=>patch({name:e.target.value})}/></label>
- {item?<strong className="block text-emerald-300">{item.code} · {item.name} · {item.kind}</strong>:choices.slice(0,6).map(x=><button key={x.code} type="button" className={button} onClick={()=>patch({name:x.code})}>{x.code} {x.name}</button>)}
+ <div className={item?"text-emerald-300":"text-amber-300"}>{item?item.code+" · "+item.name+" · "+item.kind:r.name+" 請選品項"}</div>
+ <Picker kind="Q" options={qOptions(choices)} pick={code=>patch({name:code,printed:""})}/>
+ {canLink&&item&&r.name===item.code&&original.quantity&&alias&&!/^Q?\d{5}$/i.test(alias)&&words(alias).length===1&&labelKey(alias)!==labelKey(item.name)&&!words(item.supplier_names?.[supplierId]).some(w=>labelKey(w)===labelKey(alias))&&<button type="button" className={button} onClick={()=>link(item,alias)}>記住此供應商的品名「{alias}」</button>}
  <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
  {(["quantity","unit","price","amount"] as const).map((k,j)=><label key={k} className="text-sm">{["數量","單位","單價","原單小計"][j]}{k==="unit"?<select className={inputClass} value={r.unit} onChange={e=>patch({unit:e.target.value})}><option value="">選單位</option>{[...units].map(u=><option key={u}>{u}</option>)}</select>:<input className={inputClass} inputMode="decimal" value={r[k]} onChange={e=>patch({[k]:e.target.value})}/>}</label>)}
  </div>
@@ -206,7 +235,15 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
  <label className="text-sm block">每行一項，欄位用空格或 Tab 分開。{company?"公司品號 箱數（請核對實收）":"品名或 Q 碼 數量 單位 單價 小計可省略"}</label>
  <textarea aria-label="單據文字" className={inputClass+" min-h-36 text-base"} disabled={working} value={raw} onChange={e=>change(e.target.value)} placeholder={company?"6508000432 4箱\nP002 8箱":"Q20015 55 公斤 45 2475\n木耳 0.5 公斤 100"}/>
  {lines.length>100&&<p>每次最多 100 行</p>}
- {parsed.map((x,i)=><p key={i} className={x.draft?"text-sm text-emerald-300":"text-sm text-amber-300"}>{i+1}. {x.label}</p>)}
+ {parsed.map((x,i)=><div key={i}><p key={i} className={x.draft?"text-sm text-emerald-300":"text-sm text-amber-300"}>{i+1}. {x.label}</p>
+ {company?<Picker kind="P" options={products.map(p=>({...p,keywords:p.receiptKeywords}))} pick={code=>{
+ const n=lines[i].match(/(?:^|\s)(\d+)\s*(?:C|箱)(?=\s|$)/i)?.[1]??lines[i].match(/(?:^|\s)(?:C|箱)\s*(\d+)(?=\s|$)/i)?.[1]
+ change(lines.map((v,j)=>i===j?code+" "+(n||"?")+"箱":v).join("\n"))
+ }}/>:<Picker kind="Q" options={qOptions(review(readLine(lines[i]),items,recent,units,supplierId).choices)} pick={code=>{
+ const r=readLine(lines[i])
+ if(!r.quantity)return alert("請先補齊數量和單位")
+ change(lines.map((v,j)=>i===j?[code,r.quantity,r.unit,r.price,r.amount].join(" ").trim():v).join("\n"))
+ }}/>}</div>)}
  </>}
  {valid&&<label className="block text-sm"><input type="checkbox" checked={approved} onChange={e=>approve(e.target.checked)}/> 已核對 {parsed.length} 項、實收數量、單位及金額，確認無漏列或重複</label>}
  <button type="button" className={button} disabled={!valid||!approved||working} onClick={()=>{apply(parsed.map(x=>x.draft!));change("");setPhoto("");setStatus("");setMode("")}}>帶入明細，尚不入帳</button>
