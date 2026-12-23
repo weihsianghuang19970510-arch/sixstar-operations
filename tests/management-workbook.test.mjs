@@ -231,3 +231,36 @@ assert.equal(
   0,
 )
 console.log("PASS: menu-only XLSX has daily meal matrix, no embedded images, and opens cleanly")
+
+const qSource = (await compile("../src/lib/qItemWorkbook.ts"))
+  .replace('"./excelDownload"', JSON.stringify(excelDownload))
+  .replace('"exceljs"', JSON.stringify(excel))
+const { populateQWorkbook } = await import(asModule(qSource))
+const qBook = new ExcelJS.Workbook()
+const qRows = ["食材","餐點包材","飲品","飲品包材","營運用品","停用","保留"].map((kind,i)=>({
+  code:"Q9000"+i, name:i===6?"":"樣品"+i, is_active:i<5, aliases:"",default_unit:"包",
+  kind,category:"類別"+i,detail:"細項"+i,
+  conversions:i===0?[{supplierId:"",unit:"包",factor:0.6,baseUnit:"公斤"}]:[]
+}))
+populateQWorkbook(qBook,qRows,[])
+const savedQ = new ExcelJS.Workbook()
+await savedQ.xlsx.load(await qBook.xlsx.writeBuffer())
+const indexQ=savedQ.getWorksheet("品項對照")
+assert.equal(indexQ.rowCount,10)
+assert.equal(indexQ.getCell("D5").value,"是")
+assert.equal(indexQ.getCell("D6").value,"否")
+assert.equal(indexQ.getCell("C9").value,"停用")
+assert.equal(indexQ.getCell("C10").value,"空白保留")
+assert.equal(savedQ.getWorksheet("包裝換算").getCell("E4").value,0.6)
+assert.equal(savedQ.getWorksheet("分類統計").rowCount,8)
+const qReport = await buildManagementWorkbook([sources[0],{
+  name:"進貨紀錄",headers:["日期","門市","分類","供應商","品號與品項","金額","食材成本","成本歸屬","分類細項"],
+  rows:qRows.slice(0,5).map((q,i)=>["2026-09-01","大業店",q.category,"同一家",q.code+" · "+q.name,(i+1)*100,i<2?"是":"否",q.kind,q.detail])
+}],options)
+const savedReport=new ExcelJS.Workbook()
+await savedReport.xlsx.load(await qReport.xlsx.writeBuffer())
+assert.equal(savedReport.getWorksheet("門市績效").getCell("H6").value,300)
+assert.equal(savedReport.getWorksheet("每日營運").getCell("I6").value,1500)
+assert.equal(savedReport.getWorksheet("每日營運").getCell("J6").value,300)
+assert.ok(savedReport.getWorksheet("分類與供應商").getSheetValues().some(r=>r?.[2]==="分類細項"&&r?.[3]==="細項1"&&r?.[4]===200))
+console.log("Q workbook and combined food-cost report checks passed")

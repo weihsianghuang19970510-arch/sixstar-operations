@@ -234,7 +234,7 @@ export default function DashboardPage() {
               profit: false,
             },
             foodCost: {
-              label: "食材成本",
+              label: "食材成本（含餐點包材）",
               value: summary.foodCost,
               percent: summary.foodCostRate,
               suffix: "占收入",
@@ -315,9 +315,11 @@ export default function DashboardPage() {
 
   const expenseItems = summary
     ? [
-        { label: "食材", value: summary.foodCost, color: "#fbbf24" },
+        { label: "純食材", value: summary.pureFoodCost, color: "#fbbf24" },
         { label: "包材", value: summary.packagingCost, color: "#60a5fa" },
-        { label: "其他進貨", value: summary.otherPurchases, color: "#a78bfa" },
+        { label: "飲品", value: summary.drinkCost, color: "#22d3ee" },
+        { label: "飲品包材", value: summary.drinkPackaging, color: "#818cf8" },
+        { label: "其他進貨", value: summary.operatingPurchases, color: "#a78bfa" },
         { label: "人事", value: summary.laborCost, color: "#34d399" },
         { label: "固定成本", value: summary.fixedCost, color: "#fb7185" },
         { label: "變動成本", value: summary.variableCost, color: "#f97316" },
@@ -528,6 +530,11 @@ export default function DashboardPage() {
                       }
                     />
                   </div>
+                  {k.bucket === "food" && (
+                    <p className="mt-2 text-xs leading-5 text-zinc-400">
+                      純食材 {formatMoney(summary.pureFoodCost, settings.moneyDecimals)} · 餐點包材 {formatMoney(summary.mealPackaging, settings.moneyDecimals)}
+                    </p>
+                  )}
                   {k.percent !== null && (
                     <div className="mt-3 flex items-center gap-2">
                       <StatPill
@@ -546,7 +553,7 @@ export default function DashboardPage() {
             <section ref={detailRef} id="purchase-details" className="mt-5 scroll-mt-24 rounded-lg border border-zinc-800 bg-[#080808]">
               <button type="button" aria-expanded={!!detail} className="flex w-full flex-wrap items-center justify-between gap-2 p-5 text-left"
                 onClick={() => setDetail(detail ? null : "all")}>
-                <span className="text-sm font-medium text-white">進貨分類與門市比較</span>
+                <span className="text-sm font-medium text-white">進貨分類、品項與門市比較</span>
                 <span className="flex items-center gap-3 text-sm text-zinc-300">
                   進貨總額 {formatMoney(summary.purchaseTotal, settings.moneyDecimals)}
                   <ChevronDown size={16} className={detail ? "rotate-180" : ""} />

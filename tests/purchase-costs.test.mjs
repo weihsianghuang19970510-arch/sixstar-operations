@@ -52,3 +52,33 @@ assert.deepEqual(await readPages((start, end) => Promise.resolve({
 })), data)
 await assert.rejects(readPages(() => Promise.resolve({ data: null, error: Error("read failed") })))
 console.log("Purchase rule, split total, history, and pagination checks passed")
+
+const { qAmount, qConversion, qBucket, qSearch } = await load("../src/lib/qCatalog.ts")
+const { countsAsFood } = await load("../src/lib/purchaseCosts.ts")
+const qLines = ["食材","餐點包材","飲品","飲品包材","營運用品"].map((qKind,i)=>({
+  category:"q_catalog", qKind, qCategory:"分類"+i, qDetail:"細項", costBucket:qBucket(qKind),
+  amount:[300,120,60,20,45][i], supplierName:"同一供應商"
+}))
+const split = costBreakdown([...qLines, saved[3], old],rules)
+assert.deepEqual([split.pureFoodCost,split.foodCost,split.packagingCost,split.mealPackaging,split.otherPurchases,
+  split.drinkCost,split.drinkPackaging,split.operatingPurchases,split.purchaseTotal],[300,420,1120,120,175,60,20,95,1595])
+assert.equal(split.pureFoodCost+split.packagingCost+split.otherPurchases,split.purchaseTotal)
+assert.equal(split.categories.filter(row=>row.included).reduce((s,row)=>s+row.amount,0),420)
+assert.equal(countsAsFood(saved[3],rules),false)
+assert.deepEqual(qLines.map(row=>countsAsFood(row,rules)),[true,true,false,false,false])
+assert.equal(qAmount("1","1.005"),1.01)
+assert.equal(qAmount("2.5","15.25"),38.13)
+assert.equal(qAmount("2.12345","1"),0)
+assert.equal(qAmount("","5"),0)
+assert.equal(qAmount("2","0"),0)
+assert.equal(qConversion(null,"台斤","A").factor,0.6)
+assert.equal(qConversion(null,"箱","A"),undefined)
+const conversions=[{supplierId:"",unit:"箱",factor:10,baseUnit:"公斤"},{supplierId:"A",unit:"箱",factor:12,baseUnit:"公斤"}]
+assert.equal(qConversion({conversions},"箱","A").factor,12)
+assert.equal(qConversion({conversions},"箱","B").factor,10)
+const goods=[{code:"Q20033",name:"大A",aliases:"大陸妹"},{code:"Q13001",name:"豬血",aliases:""},{code:"Q13018",name:"豬血",aliases:""}]
+for(const term of ["大陸妹","大a","q20033","２００３３","Ｑ２００３３"])assert.equal(qSearch(goods,term)[0].code,"Q20033")
+assert.equal(qSearch(goods,"豬血").length,2)
+assert.equal(qSearch(goods,"豬血",[{q_code:"Q13018"}])[0].code,"Q13018")
+assert.equal(qSearch(goods,"Q13001",[{q_code:"Q13018"}])[0].code,"Q13001")
+console.log("Q-code lookup, rounding, history, supplier units and non-overlap checks passed")

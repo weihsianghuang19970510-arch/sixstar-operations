@@ -8,7 +8,7 @@ import { getLaborCostRows } from "../data/attendance"
 import { getEmployees } from "../data/employees"
 import { getFixedCosts, totalFixedCost } from "../data/fixedCosts"
 import { getPurchases } from "../data/purchases"
-import { bucketNames, postedBucket } from "../lib/purchaseCosts"
+import { countsAsFood, purchaseLabel } from "../lib/purchaseCosts"
 import { getSchedules, scheduleHours } from "../data/schedules"
 import { getVariableCosts } from "../data/variableCosts"
 import { getWasteRecords } from "../data/waste"
@@ -173,11 +173,17 @@ export default function ExportDataPanel({
               "食材成本",
               "成本歸屬",
               "備註",
+              "分類細項",
+              "進貨單價",
+              "換算單位",
+              "換算係數",
+              "品號與品項",
+              "進貨單號",
             ],
             rows: rows.map((r) => [
               r.purchaseDate,
               storeName(r.storeId),
-              settings.purchaseCategoryDefinitions.find((c) => c.id === r.category)?.name ??
+              r.qCategory ?? settings.purchaseCategoryDefinitions.find((c) => c.id === r.category)?.name ??
                 PURCHASE_CATEGORY_LABELS[r.category] ??
                 r.category,
               r.supplierName,
@@ -187,9 +193,15 @@ export default function ExportDataPanel({
               r.unit ?? "",
               r.convertedQuantity ?? "",
               r.amount,
-              postedBucket(r, settings) === "food" ? "是" : "否",
-              bucketNames[postedBucket(r, settings)],
+              countsAsFood(r, settings) ? "是" : "否",
+              purchaseLabel(r, settings),
               r.note,
+              r.qDetail ?? "",
+              r.qUnitPrice ?? "",
+              r.costUnit ?? "",
+              r.conversionFactor ?? "",
+              [r.productCode, r.productName].filter(Boolean).join(" · "),
+              r.receiptId ?? "",
             ]),
           })
         }
