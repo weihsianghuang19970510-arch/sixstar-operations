@@ -19,6 +19,11 @@ import { getLaborCostRows, type LaborCostRow } from "./attendance"
 const ZERO: AnalyticsSummary = {
   revenue: 0,
   foodCost: 0,
+  pureFoodCost: 0,
+  mealPackaging: 0,
+  drinkCost: 0,
+  drinkPackaging: 0,
+  operatingPurchases: 0,
   packagingCost: 0,
   otherPurchases: 0,
   purchaseTotal: 0,
@@ -97,7 +102,8 @@ function calculateFromSnapshot(
   const businessDayKeys = new Set(activeBusiness.map((r) => `${r.businessDate}:${r.storeId}`))
   const revenue = activeBusiness.reduce((s, r) => s + r.revenue, 0)
   const p = purchases.filter((r) => inRange(r.purchaseDate, range) && selected(r.storeId))
-  const { purchaseTotal, foodCost, packagingCost, otherPurchases } = costBreakdown(p, settings)
+  const { purchaseTotal, foodCost, packagingCost, otherPurchases, pureFoodCost, mealPackaging,
+    drinkCost, drinkPackaging, operatingPurchases } = costBreakdown(p, settings)
   const fixedCost = fixedCosts
     .filter((r) => selected(r.storeId))
     .reduce((s, r) => s + fixedCostProration(r.month, totalFixedCost(r), range), 0)
@@ -121,6 +127,7 @@ function calculateFromSnapshot(
   return {
     revenue,
     foodCost,
+    pureFoodCost, mealPackaging, drinkCost, drinkPackaging, operatingPurchases,
     packagingCost,
     otherPurchases,
     purchaseTotal,

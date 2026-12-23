@@ -478,7 +478,9 @@ function addOperationalAnalysis(
     for (const [source, field, amount, type] of [
       [purchases, "分類", "金額", "進貨分類"],
       [purchases, "供應商", "金額", "進貨供應商"],
-      [purchases, "品項", "金額", "進貨品項"],
+      [purchases, "品號與品項", "金額", "進貨品項"],
+      [purchases, "成本歸屬", "金額", "成本歸屬"],
+      [purchases, "分類細項", "金額", "分類細項"],
       [variable, "分類", "金額", "變動成本分類"],
       [waste, "品項", "報廢金額", "報廢品項"],
     ] as const) {
@@ -697,7 +699,7 @@ function addSourceGuide(
       "食材成本",
       "進貨紀錄／食材成本、金額",
       "食材成本＝是的進貨金額加總",
-      "依新增或改分類時的進貨分類規則統計，舊單保留原歸屬。金額為進貨成本。",
+      "依入帳設定計入食材和餐點包材，飲品與飲品包材另列。舊單保留原歸屬。",
     ],
     [
       "食材成本率",

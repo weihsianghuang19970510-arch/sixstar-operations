@@ -738,6 +738,11 @@ export interface DateRange {
 }
 
 export interface AnalyticsSummary {
+  pureFoodCost: number
+  mealPackaging: number
+  drinkCost: number
+  drinkPackaging: number
+  operatingPurchases: number
   revenue: number
   foodCost: number
   packagingCost: number
