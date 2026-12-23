@@ -181,7 +181,7 @@ export default function PurchasesPage() {
     return { category: row.category, costBucket: draftBucket(row.category, rules, original),
       amount: row.category ? Math.max(0, amount) : 0, product, units, unit, convertedQuantity }
   })
-  const totals = costBreakdown(lines, rules)
+  const totals = costBreakdown(lines.map(({category,costBucket,amount})=>({category,costBucket,amount})), rules)
   const diff = Math.round(Number(expected) * 100) - Math.round(totals.purchaseTotal * 100)
   const mismatched = rows.length > 1 && !!expected && (Number(expected) <= 0 || diff !== 0)
   const sameVendor = (r: Entry) => !!original && original.category === r.category &&
