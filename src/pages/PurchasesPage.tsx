@@ -255,6 +255,7 @@ export default function PurchasesPage() {
     setExpected("")
     setSaveError("")
     setTab("add")
+    document.getElementById("purchase-top")?.scrollIntoView({ block: "start" })
   }
   const remove = async (r: PurchaseRecord) => {
     if (!permissions.delete || !window.confirm(`刪除 ${r.purchaseDate} 的${categoryLabel(r.category)}進貨 ${formatMoney(r.amount, 2)}？`)) return
@@ -268,7 +269,7 @@ export default function PurchasesPage() {
   }
 
   return (
-    <div>
+    <div id="purchase-top" className="scroll-mt-24">
       <PageHead eyebrow="PURCHASES" title="進貨" text="" />
       <Tabs active={tab} onChange={(next) => { if (!busy) setTab(next) }}
         items={[
@@ -490,7 +491,7 @@ export default function PurchasesPage() {
             {saveError && <div role="alert" className="text-sm text-red-300">{saveError}</div>}
             <div className="flex flex-wrap justify-end gap-3">
               {original && <SecondaryButton onClick={() => { clearForm(); setTab("records") }}><X size={16} />取消</SecondaryButton>}
-              <PrimaryButton disabled={busy || mismatched || rows.some((r) => r.linked && (!firstVendor || !first.category))}
+              <PrimaryButton disabled={busy || mismatched || rows.some((r) => r.linked && (!firstVendor || !first.category || !firstVendor.categories.includes(r.category)))}
                 onClick={() => void save()}>
                 <Save size={16} />{busy ? "儲存中…" : original ? "儲存修改" : `儲存 ${rows.length} 筆`}
               </PrimaryButton>
@@ -499,7 +500,7 @@ export default function PurchasesPage() {
         </Panel>
       ) : (
         <Panel className="mt-5">
-          <div className="grid gap-3 border-b border-zinc-800 p-5 lg:grid-cols-[1fr_170px_170px_150px]">
+          <div className="grid min-w-0 gap-3 border-b border-zinc-800 p-5 lg:grid-cols-[1fr_170px_170px_150px]">
             <div className="relative">
               <Search
                 size={16}
@@ -560,7 +561,36 @@ export default function PurchasesPage() {
             </div>
           ) : loading ? <div className="p-6 text-zinc-400">正在讀取進貨紀錄…</div> : (
           <>
-          <div className="overflow-x-auto">
+          {filtered.length > 0 && (
+            <ul className="divide-y divide-zinc-800 border-t border-zinc-800 sm:hidden">
+              {filtered.slice(0, limit).map((r) => (
+                <li key={r.id} className="space-y-2 px-4 py-3">
+                  <div className="flex flex-wrap justify-between gap-1 text-xs text-zinc-400">
+                    <span>{r.purchaseDate} · {storeName(r.storeId)}</span>
+                    <span>{bucketNames[postedBucket(r, rules)]}</span>
+                  </div>
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 text-white">
+                    <span className="break-words text-sm">{categoryLabel(r.category)} · {r.supplierName}</span>
+                    <span className="font-medium tabular-nums">{formatMoney(r.amount, 2)}</span>
+                  </div>
+                  {r.productName && (
+                    <p className="break-words text-sm text-zinc-300">
+                      {r.productName}　{r.quantity}{r.unit}
+                      {r.convertedQuantity != null && `（換算 ${qty(r.convertedQuantity)}${products.find((p) => p.id === r.productId)?.unit ?? ""}）`}
+                    </p>
+                  )}
+                  {r.note && <p className="whitespace-pre-wrap break-words text-xs leading-5 text-zinc-400">{r.note}</p>}
+                  {(permissions.update || permissions.delete) && (
+                    <div className="flex justify-end gap-2">
+                      {permissions.update && <button type="button" className="min-h-11 px-3 text-sm text-zinc-200" onClick={() => edit(r)}>修改</button>}
+                      {permissions.delete && <button type="button" className="min-h-11 px-3 text-sm text-red-400" onClick={() => void remove(r)}>刪除</button>}
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className={filtered.length ? "hidden overflow-x-auto sm:block" : ""}>
             {filtered.length === 0 ? (
               <EmptyState text="目前沒有進貨紀錄" />
             ) : (
