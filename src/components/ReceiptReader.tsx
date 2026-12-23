@@ -1,10 +1,37 @@
-import {useState, useRef} from "react"
+import {useState, useRef, useEffect} from "react"
 import {qAmount,qSearch,qUnits,normalizeQ,type QItem,type QHistory} from "../lib/qCatalog"
 import type {Product,SystemSettings} from "../types/domain"
 import {getProductPurchaseUnits} from "../data/settings"
 import {inputClass} from "./ui"
 
 const cp:Record<string,string>={"6508000432":"P004","6508000492":"P002","6508000530":"P008","6508000536":"P009","6021000122":"P010","6508000502":"P003","6508000512":"P001"}
+type Box={text:string;score:number;poly:number[][]}
+function groupBoxes(boxes:Box[]){
+ const parts=boxes.map(b=>{
+   const ys=b.poly.map(p=>p[1])
+   return {x:b.poly[0][0],y:(Math.min(...ys)+Math.max(...ys))/2,h:Math.max(...ys)-Math.min(...ys),s:b.text.normalize("NFKC").trim()}
+ }).sort((a,b)=>a.y-b.y)
+ const rows:(typeof parts)[]=[]
+ for(const p of parts){
+   const r=rows.at(-1)
+   if(r&&p.y-r[0].y<Math.max(r[0].h,p.h)*.58)r.push(p)
+   else rows.push([p])
+ }
+ return rows.map(r=>r.sort((a,b)=>a.x-b.x).map(p=>p.s).join(" "))
+}
+function companyRows(table:string[]){
+ return table.flatMap(line=>{
+   const m=line.match(/(?:^|\s)(\d{8,10})(?!\d)/)
+   if(!m)return []
+   const id=m[1]
+   const matches=Object.keys(cp).filter(x=>x.startsWith(id))
+   if(id.length<10&&!matches.length)return []
+   const qty=[...new Set([...line.matchAll(/(?:^|\s)(\d{1,4})\s*(?:C|箱)(?=\s|$)/gi)].map(x=>x[1]))]
+   const n=qty.length===1?qty[0]:"?"
+   if(cp[id])return [id+" "+n+"箱"]
+   return ["待補 "+id+" "+n+"箱"+(matches.length?" 候選 "+matches.join("/"):"")]
+ })
+}
 type Draft={quantity:string; productId?:string; purchaseUnitId?:string; qCode?:string; qPrice?:string; qUnit?:string}
 const button="rounded-lg border border-zinc-600 px-3 py-2 text-sm text-white hover:border-emerald-400 disabled:opacity-40"
 export default function ReceiptReader({company,products,items,rules,recent,apply}:{
@@ -25,6 +52,43 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
  const file=useRef<HTMLInputElement>(null)
  const camera=useRef<HTMLInputElement>(null)
  function change(v:string){setRaw(v);approve(false)}
+ const [manual,setManual]=useState(false)
+ const [seen,show]=useState("")
+ const live=useRef<Worker|null>(null)
+ useEffect(()=>()=>{live.current?.terminate()},[])
+ async function autoRead(){
+   if(raw&&!confirm("重新辨識會取代目前的文字，繼續？"))return
+   setWorking(true);change("");show("");setStatus("正在載入 PaddleOCR，首次下載較久…")
+   let timer=0
+   try{
+     const image=new Image();image.src=photo;await image.decode()
+     const scale=Math.min(1,1800/Math.max(image.width,image.height))
+     const c=document.createElement("canvas");c.width=Math.round(image.width*scale);c.height=Math.round(image.height*scale)
+     const ctx=c.getContext("2d")!;ctx.drawImage(image,0,0,c.width,c.height)
+     const data=ctx.getImageData(0,0,c.width,c.height)
+     const worker=new Worker("/ocr/paddle-v1.js",{type:"module"})
+     live.current=worker
+     const boxes=await new Promise<Box[]>((resolve,reject)=>{
+       timer=window.setTimeout(reject,150000)
+       worker.onerror=reject
+       worker.onmessage=e=>{
+         if(e.data.ready)setStatus("正在本機讀取品號與數量…")
+         else if(Array.isArray(e.data.items))resolve(e.data.items)
+         else reject()
+       }
+       worker.postMessage(data,[data.data.buffer])
+     })
+     const table=groupBoxes(boxes)
+     show(table.join("\n"))
+     const list=company?companyRows(table):table.filter(s=>/\d/.test(s)&&!/合計|日期|電話|單號/.test(s)).map(s=>{
+       const clean=s.replace(/(\d)(kg?|公斤|台斤|箱|包|袋|瓶|板)(?=\d)/ig,"$1$2 ")
+       return parse(clean).draft?clean:"待補 "+clean
+     })
+     change(list.join("\n"))
+     setStatus(list.length?"找到 "+list.length+" 行候選。請比對原圖，補齊漏列及待補欄位，配貨量須確認實收。":"未找到可辨識明細，請改用框選或文字貼上。")
+   }catch{setStatus("本機模型載入或辨識失敗，請改用框選辨識或貼上文字。");setManual(true)}
+   finally{clearTimeout(timer);live.current?.terminate();live.current=null;setWorking(false)}
+ }
  async function scan(source:string){
    if(raw&&!confirm("重新辨識會取代目前文字，繼續？"))return
    change("")
@@ -76,13 +140,14 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
    if(f.size>16*1024*1024){setStatus("請選擇 16 MB 以下照片");return}
    if(raw&&!confirm("用新照片取代目前辨識文字？"))return
    const reader=new FileReader()
-   reader.onload=()=>{const src=String(reader.result);setPhoto(src);mark([]);change("");setStatus("")}
+   reader.onload=()=>{const src=String(reader.result);setPhoto(src);show("");setManual(false);mark([]);change("");setStatus("")}
    reader.onerror=()=>setStatus("無法開啟照片")
    reader.readAsDataURL(f)
  }
  const units=new Set([...qUnits,"板",...rules.unitDefinitions.filter(u=>u.active).map(u=>u.name)])
  function parse(line:string):{label:string;draft?:Draft}{
    const s=line.normalize("NFKC").replace(/[$＄]/g,"").replace(/(\d),(?=\d{3}(?:\D|$))/g,"$1").trim()
+   if(s.startsWith("待補"))return {label:"請對照原圖，改填完整品號和數量，移除待補字樣"}
    if(company){
      const id=s.match(/\b\d{10}|\bP\d{3}\b/i)?.[0].toUpperCase()
      const tail=id?s.slice(s.indexOf(id)+id.length):s
@@ -118,6 +183,13 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
  {mode&&<>
  <p className="text-xs text-zinc-400">每次一張，請先裁掉多餘背景。照片僅在本機處理，首次需下載字庫。手寫建議貼上文字。</p>
  {photo&&<>
+ <div className="flex flex-wrap gap-2"><button type="button" disabled={working} className={button+" bg-emerald-900"} onClick={()=>{setManual(false);void autoRead()}}>PaddleOCR 整張辨識</button>
+ <button type="button" disabled={working} className={button} onClick={()=>setManual(!manual)}>{manual?"收起框選":"備用框選辨識"}</button></div>
+ <p className="text-xs text-zinc-400">首次載入約 60 MB，建議使用 Wi-Fi。照片留在裝置上。手寫單請逐項核對。</p>
+ {seen&&<details><summary>查看辨識原文</summary><pre className="whitespace-pre-wrap break-all text-sm">{seen}</pre></details>}
+ {!manual&&<img className="w-full" src={photo} alt="原單核對"/>}
+ </>}
+ {photo&&manual&&<>
  <p className="text-sm text-emerald-300">{pts.length===needed?"請確認框選範圍，再按開始辨識。":"點選"+(company?(pts.length<2?"產品編號欄（只框十碼）":"箱數欄（只框數字，不含 C）"):"印刷明細區")+"的"+(pts.length%2?"右下角":"左上角")}，排除格線、標題與合計。</p>
  <div className="relative cursor-crosshair" onClick={e=>{if(working||pts.length>=needed)return;const b=e.currentTarget.getBoundingClientRect();mark([...pts,{x:(e.clientX-b.left)/b.width,y:(e.clientY-b.top)/b.height}]);approve(false)}}>
  <img className="w-full block" draggable={false} src={photo} alt="點選原始單據框選範圍"/>
