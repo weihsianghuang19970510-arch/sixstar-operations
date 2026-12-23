@@ -351,7 +351,7 @@ export function subscribePurchases(callback: () => void): () => void {
 export async function saveSupplier(input: Supplier): Promise<Supplier> {
   const next = { ...input, name: input.name.trim(), categories: [...new Set(input.categories)] }
   if (!next.name) throw new Error("供應商名稱不可空白")
-  if (!next.categories.length) throw new Error("請至少選擇一個進貨分類")
+  if (!next.categories.length) next.categories = ["q_catalog"]
   if (supabaseConfigured && supabase) {
     const { data, error } = await supabase.rpc("save_purchase_supplier", {
       p_id: UUID_RE.test(next.id) ? next.id : null,

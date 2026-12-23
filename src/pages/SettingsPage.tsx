@@ -1,3 +1,4 @@
+import QCatalogSettings from "../components/QCatalogSettings"
 import { useEffect, useMemo, useState } from "react"
 import { Play, Plus, RotateCcw, ShieldCheck, Trash2 } from "lucide-react"
 import {
@@ -367,10 +368,10 @@ export default function SettingsPage({
           throw new Error("進貨分類名稱不能空白或重複")
         if (tab === "finance" && suppliersDirty) {
           const vendors = suppliers.map((s) => s.name.trim().toLowerCase())
-          if (vendors.some((name) => !name) || suppliers.some((s) => !s.categories.length))
-            throw new Error("請填寫供應商名稱，並至少勾選一個進貨分類")
+          if (vendors.some((name) => !name))
+            throw new Error("請填寫供應商名稱")
           if (new Set(vendors).size !== vendors.length)
-            throw new Error("供應商名稱重複。請在同一家供應商勾選多個分類")
+            throw new Error("供應商名稱重複，請使用原有的供應商")
         }
       }
       if (
@@ -1579,12 +1580,12 @@ export default function SettingsPage({
 
       {tab === "finance" && (
         <div className="mt-5 grid gap-5 xl:grid-cols-2">
-          <Panel title="進貨分類" subtitle="勾選「納入食材」決定食材成本。變更只適用於新增或改分類的紀錄，舊單保留原歸屬。">
-            <div className="space-y-3 p-4">
-              <a href="#purchase-suppliers" className="inline-flex items-center gap-1 text-sm text-amber-300 underline underline-offset-4" onClick={(event) => {
-                event.preventDefault()
-                document.getElementById("purchase-suppliers")?.scrollIntoView({ block: "start" })
-              }}>設定供應商可用分類 ↓</a>
+          <QCatalogSettings suppliers={suppliers} editable={managementPermissions.update}
+            units={settings.unitDefinitions.filter(u=>u.active).map(u=>u.name)} />
+          <details className="min-w-0 rounded-lg border border-zinc-800">
+            <summary className="cursor-pointer px-5 py-4 text-sm text-zinc-300">舊單分類與公司進貨規則</summary>
+            <Panel title="原有分類" subtitle="用於公司進貨和舊單改分類。新增 Q 碼進貨一律依上方品項設定。">
+              <div className="space-y-3 p-4">
               {settings.purchaseCategoryDefinitions.map((category) => (
                 <div
                   key={category.id}
@@ -1666,6 +1667,7 @@ export default function SettingsPage({
               </PrimaryButton>
             </div>
           </Panel>
+          </details>
           <Panel title="報廢比例基準">
             <div className="p-6">
               <select
@@ -1744,18 +1746,18 @@ export default function SettingsPage({
           </Panel>
           <Panel
             className="xl:col-span-2"
-            title="供應商與進貨分類"
-            subtitle="每家供應商可勾選多個分類。店長選好分類後，就能從對應名單選擇供應商。"
+            title="供應商管理"
+            subtitle="新供應商可直接使用 Q 碼。卜蜂沿用獨立的公司品項及成本換算。"
           >
             <div id="purchase-suppliers" className="scroll-mt-28 space-y-3 p-4 sm:p-5">
               <div className="flex flex-wrap items-center gap-3">
-                <input type="search" aria-label="搜尋供應商或分類" placeholder="搜尋供應商或分類"
+                <input type="search" aria-label="搜尋供應商或品號類型" placeholder="搜尋供應商或品號類型"
                   className={`${inputClass} min-w-0 flex-1`} value={supplierQuery}
                   onChange={(e) => setSupplierQuery(e.target.value)} />
                 <PrimaryButton onClick={() => {
                   setSupplierQuery("")
                   setSuppliers((prev) => [
-                    { id: createId("supplier"), name: "", categories: [], active: true },
+                    { id: createId("supplier"), name: "", categories: ["q_catalog"], active: true },
                     ...prev,
                   ])
                 }}>
@@ -1765,10 +1767,10 @@ export default function SettingsPage({
                   onClick={() => void saveCurrentTab()}>{savingChanges ? "儲存中…" : "儲存變更"}</PrimaryButton>
               </div>
               {suppliers.map((supplier) => {
-                const assigned = settings.purchaseCategoryDefinitions.filter((c) => supplier.categories.includes(c.id))
+                const company = supplier.categories.includes("company")
                 const q = supplierQuery.trim().toLowerCase()
-                const visible = !q || [supplier.name, ...assigned.map((c) => c.name)]
-                  .some((name) => name.toLowerCase().includes(q))
+                const visible = !q || [supplier.name, company ? "公司卜蜂" : "Q碼"]
+                  .some(name=>name.toLowerCase().includes(q))
                 return (
                   <div key={supplier.id} hidden={!visible} className="rounded-lg border border-zinc-800 bg-[#050505] p-4">
                     <div className="flex min-w-0 items-center gap-3">
@@ -1786,35 +1788,9 @@ export default function SettingsPage({
                         <Trash2 size={15} />
                       </button>
                     </div>
-                    <details className="mt-2">
-                      <summary className="cursor-pointer py-2 text-sm leading-6 text-zinc-300">
-                        <span className="mr-3 text-amber-300">可用分類（{assigned.length}）</span>
-                        {assigned.map((c) => c.name + (c.active ? "" : "（停用）")).join("、") || "請展開勾選分類"}
-                      </summary>
-                      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
-                        {settings.purchaseCategoryDefinitions.map((c) => {
-                          const checked = supplier.categories.includes(c.id)
-                          return (
-                            <label key={c.id}
-                              className={`flex min-h-12 cursor-pointer items-center gap-2 rounded-md border p-2 text-sm ${checked ? "border-amber-400/50 bg-amber-400/5 text-white" : "border-zinc-800 text-zinc-400"}`}>
-                              <input type="checkbox" checked={checked}
-                                aria-label={`${supplier.name} · ${c.name}`}
-                                onChange={(e) => updateSupplier(supplier.id, {
-                                  categories: e.target.checked
-                                    ? [...supplier.categories, c.id]
-                                    : supplier.categories.filter((id) => id !== c.id),
-                                })} />
-                              <span className="break-words">{c.name}
-                                <span className="block text-xs text-zinc-400">
-                                  {!c.active ? "已停用" : settings.foodCostCategories.includes(c.id)
-                                    ? "納入食材" : c.isPackaging ? "包材" : "其他進貨"}
-                                </span>
-                              </span>
-                            </label>
-                          )
-                        })}
-                      </div>
-                    </details>
+                    <div className="mt-2 text-xs text-zinc-400">
+                      {company ? "卜蜂公司品號 · 依原產品單位換算" : "Q 碼品項 · 可使用全部啟用品項"}
+                    </div>
                   </div>
                 )
               })}
