@@ -1,3 +1,4 @@
+import ReceiptArea from "./ReceiptArea"
 import {useState, useRef, useEffect} from "react"
 import {qAmount,qSearch,qUnits,normalizeQ,type QItem,type QHistory} from "../lib/qCatalog"
 import type {Product,SystemSettings} from "../types/domain"
@@ -66,15 +67,15 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
      const c=document.createElement("canvas");c.width=Math.round(image.width*scale);c.height=Math.round(image.height*scale)
      const ctx=c.getContext("2d")!;ctx.drawImage(image,0,0,c.width,c.height)
      const data=ctx.getImageData(0,0,c.width,c.height)
-     const worker=new Worker("/ocr/paddle-v1.js",{type:"module"})
+     const worker=new Worker("/ocr/paddle-v2.js",{type:"module"})
      live.current=worker
      const boxes=await new Promise<Box[]>((resolve,reject)=>{
-       timer=window.setTimeout(reject,150000)
-       worker.onerror=reject
+       timer=window.setTimeout(()=>reject(new Error("辨識逾時")),150000)
+       worker.onerror=()=>reject(new Error("辨識程式載入失敗"))
        worker.onmessage=e=>{
          if(e.data.ready)setStatus("正在本機讀取品號與數量…")
          else if(Array.isArray(e.data.items))resolve(e.data.items)
-         else reject()
+         else reject(new Error("模型執行失敗"))
        }
        worker.postMessage(data,[data.data.buffer])
      })
@@ -86,7 +87,7 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
      })
      change(list.join("\n"))
      setStatus(list.length?"找到 "+list.length+" 行候選。請比對原圖，補齊漏列及待補欄位，配貨量須確認實收。":"未找到可辨識明細，請改用框選或文字貼上。")
-   }catch{setStatus("本機模型載入或辨識失敗，請改用框選辨識或貼上文字。");setManual(true)}
+   }catch(e){setStatus((e instanceof Error?e.message:"辨識失敗")+"，請改用下方框選或文字貼上。");setManual(true)}
    finally{clearTimeout(timer);live.current?.terminate();live.current=null;setWorking(false)}
  }
  async function scan(source:string){
@@ -182,6 +183,7 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
  {[camera,file].map((ref,i)=><input className="hidden" key={i} ref={ref} type="file" accept="image/*" capture={i?undefined:"environment"} onChange={e=>{choose(e.target.files?.[0]);e.target.value=""}}/>)}
  {mode&&<>
  <p className="text-xs text-zinc-400">每次一張，請先裁掉多餘背景。照片僅在本機處理，首次需下載字庫。手寫建議貼上文字。</p>
+ <p role="status" className="text-sm text-amber-300">{status}</p>
  {photo&&<>
  <div className="flex flex-wrap gap-2"><button type="button" disabled={working} className={button+" bg-emerald-900"} onClick={()=>{setManual(false);void autoRead()}}>PaddleOCR 整張辨識</button>
  <button type="button" disabled={working} className={button} onClick={()=>setManual(!manual)}>{manual?"收起框選":"備用框選辨識"}</button></div>
@@ -191,13 +193,11 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
  </>}
  {photo&&manual&&<>
  <p className="text-sm text-emerald-300">{pts.length===needed?"請確認框選範圍，再按開始辨識。":"點選"+(company?(pts.length<2?"產品編號欄（只框十碼）":"箱數欄（只框數字，不含 C）"):"印刷明細區")+"的"+(pts.length%2?"右下角":"左上角")}，排除格線、標題與合計。</p>
- <div className="relative cursor-crosshair" onClick={e=>{if(working||pts.length>=needed)return;const b=e.currentTarget.getBoundingClientRect();mark([...pts,{x:(e.clientX-b.left)/b.width,y:(e.clientY-b.top)/b.height}]);approve(false)}}>
- <img className="w-full block" draggable={false} src={photo} alt="點選原始單據框選範圍"/>
- {[0,2].map(i=>{if(!pts[i])return null;const r=rect(i);return <div key={i} className="pointer-events-none absolute border-2" style={{borderColor:i?"#2563eb":"#be123c",left:r.x*100+"%",top:r.y*100+"%",width:r.w*100+"%",height:r.h*100+"%",minWidth:6,minHeight:6}}/>})}</div>
+ <ReceiptArea photo={photo} pts={pts} needed={needed} disabled={working} update={v=>{mark(v);approve(false)}}/>
  <div className="flex gap-2"><button type="button" className={button} disabled={working||!pts.length} onClick={()=>mark(pts.slice(0,-1))}>上一步</button>
  <button type="button" className={button} disabled={working} onClick={()=>mark([])}>重選</button>
  <button type="button" className={button} disabled={working||pts.length!==needed||pts.some((_,i)=>i%2===0&&(rect(i).w<.006||rect(i).h<.006))} onClick={()=>void scan(photo)}>開始辨識</button></div></>}
- <p role="status" className="text-sm text-amber-300">{status}</p>
+
  <label className="text-sm block">每行一項，欄位用空格或 Tab 分開。{company?"公司品號 箱數（請核對實收）":"品名或 Q 碼 數量 單位 單價 小計可省略"}</label>
  <textarea aria-label="單據文字" className={inputClass+" min-h-36 text-base"} disabled={working} value={raw} onChange={e=>change(e.target.value)} placeholder={company?"6508000432 4箱\nP002 8箱":"Q20015 55 公斤 45 2475\n木耳 0.5 公斤 100"}/>
  {lines.length>100&&<p>每次最多 100 行</p>}
