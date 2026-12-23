@@ -10,7 +10,6 @@ type ExportOptions = {
   storeLabel: string
   storeNames?: string[]
   foodCostCategoryLabels: string[]
-  foodCostSuppliers?: Array<{ name: string; category: string; include: boolean }>
   wasteRatioBasis: "revenue" | "food_cost"
   allRevenue?: number
   allHours?: number
@@ -698,7 +697,7 @@ function addSourceGuide(
       "食材成本",
       "進貨紀錄／食材成本、金額",
       "食材成本＝是的進貨金額加總",
-      "是否列入依匯出當下的分類與供應商設定；不是實際耗用成本",
+      "依新增或改分類時的進貨分類規則統計，舊單保留原歸屬。金額為進貨成本。",
     ],
     [
       "食材成本率",
@@ -1045,13 +1044,9 @@ function addSummarySheet(
             : 0)
         )
       const category = String(row[columnIndex(purchases, "分類")] ?? "")
-      const supplier = String(row[columnIndex(purchases, "供應商")] ?? "")
-      const override = options.foodCostSuppliers?.find(
-        (item) => item.name === supplier && item.category === category,
-      )
       return (
         sum +
-        ((override ? override.include : options.foodCostCategoryLabels.includes(category))
+        (options.foodCostCategoryLabels.includes(category)
           ? numberAt(row, columnIndex(purchases, "金額"))
           : 0)
       )

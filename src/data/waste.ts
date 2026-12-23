@@ -1,3 +1,4 @@
+import { readPages } from "./readPages"
 import { type WasteRecord, createId, nowISO } from "../types/domain"
 import { supabase, supabaseConfigured } from "../lib/supabase"
 import { defaultProductPurchaseUnitId, getProducts, getSettings } from "./settings"
@@ -47,10 +48,8 @@ export async function getWasteRecords(range?: {
   if (supabaseConfigured && supabase) {
     let query = supabase.from("waste_records").select("*").is("deleted_at", null)
     if (range) query = query.gte("waste_date", range.start).lte("waste_date", range.end)
-    const { data, error } = await query
-      .order("waste_date", { ascending: false })
-      .order("created_at", { ascending: false })
-    if (error) throw error
+    const ordered = query.order("waste_date", { ascending: false }).order("created_at", { ascending: false }).order("id")
+    const data = await readPages((from, to) => ordered.range(from, to))
     return (data ?? []).map((row) => fromRow(row as Record<string, unknown>))
   }
   return readJSON<WasteRecord[]>(KEY, [])

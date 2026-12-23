@@ -23,7 +23,6 @@ const options = {
   storeLabel: "大業店",
   storeNames: ["大業店"],
   foodCostCategoryLabels: ["食材"],
-  foodCostSuppliers: [],
   wasteRatioBasis: "revenue",
 }
 const sources = [

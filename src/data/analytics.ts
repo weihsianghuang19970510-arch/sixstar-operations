@@ -9,7 +9,8 @@ import {
 } from "../types/domain"
 import { getBusinessRecords } from "./businessRecords"
 import { getFixedCosts, totalFixedCost } from "./fixedCosts"
-import { getAllSuppliers, getPurchases } from "./purchases"
+import { getPurchases } from "./purchases"
+import { costBreakdown } from "../lib/purchaseCosts"
 import { getSettings, getStores } from "./settings"
 import { getVariableCosts } from "./variableCosts"
 import { getWasteRecords } from "./waste"
@@ -60,7 +61,6 @@ function fixedCostProration(month: string, amount: number, r: DateRange) {
 type Snapshot = {
   business: Awaited<ReturnType<typeof getBusinessRecords>>
   purchases: Awaited<ReturnType<typeof getPurchases>>
-  suppliers: Awaited<ReturnType<typeof getAllSuppliers>>
   waste: Awaited<ReturnType<typeof getWasteRecords>>
   fixedCosts: Awaited<ReturnType<typeof getFixedCosts>>
   laborRows: LaborCostRow[]
@@ -69,7 +69,7 @@ type Snapshot = {
 }
 
 async function loadSnapshot(range: DateRange): Promise<Snapshot> {
-  const [business, purchases, waste, fixedCosts, laborRows, settings, variableCosts, suppliers] =
+  const [business, purchases, waste, fixedCosts, laborRows, settings, variableCosts] =
     await Promise.all([
       getBusinessRecords(range),
       getPurchases(range),
@@ -78,9 +78,8 @@ async function loadSnapshot(range: DateRange): Promise<Snapshot> {
       getLaborCostRows(range.start, range.end),
       getSettings(),
       getVariableCosts(range),
-      getAllSuppliers(),
     ])
-  return { business, purchases, waste, fixedCosts, laborRows, settings, variableCosts, suppliers }
+  return { business, purchases, waste, fixedCosts, laborRows, settings, variableCosts }
 }
 
 function calculateFromSnapshot(
@@ -88,7 +87,7 @@ function calculateFromSnapshot(
   range: DateRange,
   storeIds: string[] = [],
 ): AnalyticsSummary {
-  const { business, purchases, waste, fixedCosts, laborRows, settings, variableCosts, suppliers } =
+  const { business, purchases, waste, fixedCosts, laborRows, settings, variableCosts } =
     snapshot
   const selected = (id: string | undefined) =>
     storeIds.length === 0 || (!!id && storeIds.includes(id))
@@ -98,15 +97,7 @@ function calculateFromSnapshot(
   const businessDayKeys = new Set(activeBusiness.map((r) => `${r.businessDate}:${r.storeId}`))
   const revenue = activeBusiness.reduce((s, r) => s + r.revenue, 0)
   const p = purchases.filter((r) => inRange(r.purchaseDate, range) && selected(r.storeId))
-  const isFood = (r: (typeof p)[number]) =>
-    suppliers.find((s) => s.name === r.supplierName && s.category === r.category)
-      ?.countsAsFoodCost ?? settings.foodCostCategories.includes(r.category)
-  const purchaseTotal = p.reduce((s, r) => s + r.amount, 0),
-    foodCost = p.filter(isFood).reduce((s, r) => s + r.amount, 0),
-    packagingCost = p
-      .filter((r) => r.category === "packaging" && !isFood(r))
-      .reduce((s, r) => s + r.amount, 0),
-    otherPurchases = Math.max(0, purchaseTotal - foodCost - packagingCost)
+  const { purchaseTotal, foodCost, packagingCost, otherPurchases } = costBreakdown(p, settings)
   const fixedCost = fixedCosts
     .filter((r) => selected(r.storeId))
     .reduce((s, r) => s + fixedCostProration(r.month, totalFixedCost(r), range), 0)
@@ -283,6 +274,19 @@ export async function dashboardBundle(
       ? calculateFromSnapshot(snapshot, comparisonRange, storeIds)
       : { ...ZERO },
     settings: snapshot.settings,
+    costLines: costBreakdown(
+      snapshot.purchases.filter((r) =>
+        inRange(r.purchaseDate, range) && (!storeIds.length || storeIds.includes(r.storeId)),
+      ),
+      snapshot.settings,
+    ).categories,
+    storeCostLines: selectedStores.map((store) => ({
+      storeId: store.id,
+      lines: costBreakdown(
+        snapshot.purchases.filter((r) => r.storeId === store.id && inRange(r.purchaseDate, range)),
+        snapshot.settings,
+      ).categories,
+    })),
     stores,
     trendPoints: trendFromSnapshot(snapshot, range, storeIds),
     storesData: storeSummariesFromSnapshot(snapshot, range, selectedStores),

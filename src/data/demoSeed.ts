@@ -152,11 +152,11 @@ export function seedDemoData() {
   const employees: Employee[] = []
   const schedules: ScheduleRecord[] = []
   const suppliers: Supplier[] = [
-    { id: "demo_supplier_company", name: "六星中央供應", category: "company", active: true },
-    { id: "demo_supplier_veg", name: "鮮採蔬果行", category: "vegetable", active: true },
-    { id: "demo_supplier_frozen", name: "冷鏈食品供應", category: "frozen", active: true },
-    { id: "demo_supplier_packaging", name: "好盒包材", category: "packaging", active: true },
-    { id: "demo_supplier_other", name: "門市雜項採購", category: "other", active: true },
+    { id: "demo_supplier_company", name: "六星中央供應", categories: ["company"], active: true },
+    { id: "demo_supplier_veg", name: "鮮採蔬果行", categories: ["vegetable"], active: true },
+    { id: "demo_supplier_frozen", name: "冷鏈食品供應", categories: ["frozen"], active: true },
+    { id: "demo_supplier_packaging", name: "好盒包材", categories: ["packaging"], active: true },
+    { id: "demo_supplier_other", name: "門市雜項採購", categories: ["other", "dry_food", "cleaning", "packaging", "cooking_oil", "seasoning"], active: true },
   ]
 
   // 自動登入成 demo 超級管理員，打開就能直接看總覽。

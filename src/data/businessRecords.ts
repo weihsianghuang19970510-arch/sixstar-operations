@@ -1,3 +1,4 @@
+import { readPages } from "./readPages"
 import {
   type BusinessRecord,
   type BusinessRecordForm,
@@ -57,10 +58,8 @@ export async function getBusinessRecords(range?: {
   if (supabaseConfigured && supabase) {
     let query = supabase.from("business_records").select("*").is("deleted_at", null)
     if (range) query = query.gte("business_date", range.start).lte("business_date", range.end)
-    const { data, error } = await query
-      .order("business_date", { ascending: false })
-      .order("created_at", { ascending: false })
-    if (error) throw error
+    const ordered = query.order("business_date", { ascending: false }).order("created_at", { ascending: false }).order("id")
+    const data = await readPages((from, to) => ordered.range(from, to))
     const records = (data ?? []).map((row) => fromRow(row as Record<string, unknown>))
     const sales = await getMenuSalesForRecords(records.map((record) => record.id))
     return withMenuRevenue(records, sales, await getStores(true))

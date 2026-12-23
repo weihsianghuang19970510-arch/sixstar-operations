@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "test:purchases": "node tests/purchase-costs.test.mjs",
+    "build": "npm run test:purchases && tsc -b && vite build",
     "lint": "eslint .",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"tests/*.mjs\" \"supabase/functions/**/*.ts\" vite.config.ts",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"tests/*.mjs\" \"supabase/functions/**/*.ts\" vite.config.ts",

@@ -277,7 +277,7 @@ export default function App() {
     {
       id: "purchases",
       label: "進貨",
-      text: "公司品項、包材、菜商、冷凍與其他進貨",
+      text: "按分類登錄進貨、拆分同單金額與查詢成本",
       icon: Package,
       enabled: settings.modules.purchases !== false && allowed("purchases"),
     },

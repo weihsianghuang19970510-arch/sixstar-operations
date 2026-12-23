@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { CalendarRange, TrendingDown, TrendingUp } from "lucide-react"
+import { CalendarRange, ChevronDown, TrendingDown, TrendingUp } from "lucide-react"
+import PurchaseBreakdown from "../components/PurchaseBreakdown"
+import type { PurchaseCostBucket } from "../types/domain"
 import {
   AnimatedRevenueChart,
   DonutChart,
@@ -75,6 +77,13 @@ export default function DashboardPage() {
   const [singleStoreId, setSingleStoreId] = useState("")
   const [stores, setStores] = useState<Store[]>([])
   const [loading, setLoading] = useState(true)
+  const [failure, setFailure] = useState(false)
+  const [detail, setDetail] = useState<PurchaseCostBucket | "all" | null>(null)
+  const detailRef = useRef<HTMLElement>(null)
+  const openCost = (kind: PurchaseCostBucket | "all") => {
+    setDetail(kind)
+    requestAnimationFrame(() => detailRef.current?.scrollIntoView({ block: "nearest" }))
+  }
   const [bundle, setBundle] = useState<Awaited<ReturnType<typeof dashboardBundle>> | null>(null)
   const [refreshTick, setRefreshTick] = useState(0)
   const [uiSettings, setUiSettings] = useState(DEFAULT_SETTINGS.dashboardUi)
@@ -140,9 +149,13 @@ export default function DashboardPage() {
   useEffect(() => {
     let active = true
     setLoading(true)
+    setFailure(false)
     void dashboardBundle(range, effectiveStores, null)
       .then((data) => {
         if (active) setBundle(data)
+      })
+      .catch(() => {
+        if (active) { setBundle(null); setFailure(true) }
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -292,7 +305,11 @@ export default function DashboardPage() {
               format: "quantity",
             },
           }
-          return settings.dashboardKpis.map((id) => map[id]).filter(Boolean)
+          return settings.dashboardKpis.filter((id) => map[id]).map((id) => ({
+            ...map[id], id,
+            bucket: id === "foodCost" ? "food" as const : id === "packagingCost"
+              ? "packaging" as const : id === "otherPurchases" ? "other" as const : null,
+          }))
         })()
       : []
 
@@ -470,7 +487,12 @@ export default function DashboardPage() {
         )}
       </Panel>
 
-      {loading || !summary || !settings ? (
+      {failure ? (
+        <div role="alert" className="py-12 text-center text-sm text-red-300">
+          營運資料載入失敗，請檢查網路。
+          <button type="button" className="ml-3 underline" onClick={() => setRefreshTick((n) => n + 1)}>重試</button>
+        </div>
+      ) : loading || !bundle || !summary || !settings ? (
         <div className="loading-sheen py-20 text-center text-sm text-zinc-500">
           正在計算營運資料...
         </div>
@@ -481,10 +503,17 @@ export default function DashboardPage() {
               {kpis.map((k, index) => (
                 <div
                   key={`${k.label}-${k.value}`}
-                  className="metric-card metric-enter rounded-lg border border-zinc-800 bg-[#050505] p-5"
+                  className="metric-card metric-enter relative rounded-lg border border-zinc-800 bg-[#050505] p-5"
                   style={{ animationDelay: `${index * 45}ms` }}
                 >
-                  <div className="text-xs text-zinc-500">{k.label}</div>
+                  <div className="flex items-center justify-between gap-2 text-xs text-zinc-400">
+                    {k.label}
+                    {k.bucket && (
+                      <button type="button" className="text-amber-300 after:absolute after:inset-0 hover:underline"
+                        aria-label={`展開${k.label}明細`} aria-controls="purchase-details"
+                        onClick={() => openCost(k.bucket ?? "all")}>看明細 ↘</button>
+                    )}
+                  </div>
                   <div
                     className={`app-kpi-value mt-2 text-2xl font-semibold tracking-tight ${k.profit ? (k.value >= 0 ? "text-green-400" : "text-red-400") : "text-white"}`}
                   >
@@ -503,7 +532,7 @@ export default function DashboardPage() {
                     <div className="mt-3 flex items-center gap-2">
                       <StatPill
                         tone={k.profit ? (k.value >= 0 ? "good" : "bad") : "neutral"}
-                        value={formatPercent(k.percent, settings.percentDecimals)}
+                        value={k.bucket && summary.revenue <= 0 ? "—" : formatPercent(k.percent, settings.percentDecimals)}
                       />
                       {k.suffix && <span className="text-[11px] text-zinc-600">{k.suffix}</span>}
                     </div>
@@ -511,6 +540,20 @@ export default function DashboardPage() {
                 </div>
               ))}
             </div>
+          )}
+
+          {(uiSettings.showCostStructure || kpis.some((k) => k.bucket)) && (
+            <section ref={detailRef} id="purchase-details" className="mt-5 scroll-mt-24 rounded-lg border border-zinc-800 bg-[#080808]">
+              <button type="button" aria-expanded={!!detail} className="flex w-full flex-wrap items-center justify-between gap-2 p-5 text-left"
+                onClick={() => setDetail(detail ? null : "all")}>
+                <span className="text-sm font-medium text-white">進貨分類與門市比較</span>
+                <span className="flex items-center gap-3 text-sm text-zinc-300">
+                  進貨總額 {formatMoney(summary.purchaseTotal, settings.moneyDecimals)}
+                  <ChevronDown size={16} className={detail ? "rotate-180" : ""} />
+                </span>
+              </button>
+              {detail && <PurchaseBreakdown key={detail} initial={detail} bundle={bundle} />}
+            </section>
           )}
 
           {(uiSettings.showStoreRevenue || uiSettings.showCostStructure) && (
