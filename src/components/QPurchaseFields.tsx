@@ -38,7 +38,8 @@ export default function QPurchaseFields({ index,items,row,item,original,recent,u
     ...units,...qUnits].filter(Boolean))]
   const pick = (next:QItem, focus=true) => {
     if (next.code!==row.qCode) {
-      const previous = recent.find(r=>r.q_code===next.code)
+      const previous = recent.find(r=>r.q_code===next.code &&
+        (next.default_unit!=="公斤" || r.unit_name_snapshot==="公斤"))
       const same = original?.qCode===next.code
       update({
         qCode:next.code,qQuery:"",
