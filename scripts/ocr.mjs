@@ -14,9 +14,9 @@ for(const lang of ['chi_tra','eng']){
 import {build} from 'esbuild'
 import {createHash} from 'node:crypto'
 import {writeFileSync} from 'node:fs'
-await build({entryPoints:['scripts/paddle.js'],bundle:true,format:'esm',platform:'browser',external:['fs','path'],outfile:out+'paddle-v2.js'})
+await build({entryPoints:['scripts/paddle.js'],bundle:true,format:'esm',platform:'browser',alias:{'onnxruntime-web':'onnxruntime-web/wasm'},external:['fs','path'],outfile:out+'paddle-v3.js'})
 for(const ext of ['mjs','wasm']){
- const f='ort-wasm-simd-threaded.jsep.'+ext
+ const f='ort-wasm-simd-threaded.'+ext
  copyFileSync('node_modules/onnxruntime-web/dist/'+f,out+f)
 }
 

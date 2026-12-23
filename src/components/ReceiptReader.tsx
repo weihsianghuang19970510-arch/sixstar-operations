@@ -43,6 +43,7 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
  const [status,setStatus]=useState("")
  const [working,setWorking]=useState(false)
  const [photo,setPhoto]=useState("")
+ useEffect(()=>()=>{if(photo)URL.revokeObjectURL(photo)},[photo])
  const [pts,mark]=useState<{x:number;y:number}[]>([])
  const needed=company?4:2
  function rect(i:number){
@@ -70,15 +71,17 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
      const c=document.createElement("canvas");c.width=Math.round(image.width*scale);c.height=Math.round(image.height*scale)
      const ctx=c.getContext("2d")!;ctx.drawImage(image,0,0,c.width,c.height)
      const data=ctx.getImageData(0,0,c.width,c.height)
-     const worker=new Worker("/ocr/paddle-v2.js",{type:"module"})
+     c.width=c.height=1;image.removeAttribute("src")
+     const worker=new Worker("/ocr/paddle-v3.js",{type:"module"})
      live.current=worker
      const boxes=await new Promise<Box[]>((resolve,reject)=>{
        timer=window.setTimeout(()=>reject(new Error("辨識逾時")),150000)
-       worker.onerror=()=>reject(new Error("辨識程式載入失敗"))
+       worker.onerror=e=>reject(new Error("辨識程式載入失敗 "+(e.message||"（請確認裝置記憶體與網路）")))
        worker.onmessage=e=>{
-         if(e.data.ready)setStatus("正在本機讀取品號與數量…")
+         if(e.data.stage)setStatus(e.data.stage)
+         else if(e.data.ready)setStatus("正在本機讀取品號與數量…")
          else if(Array.isArray(e.data.items))resolve(e.data.items)
-         else reject(new Error("模型執行失敗"))
+         else reject(new Error("辨識失敗："+String(e.data.error||"未知錯誤").slice(0,100)))
        }
        worker.postMessage(data,[data.data.buffer])
      })
@@ -145,10 +148,8 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
    if(!f)return
    if(f.size>16*1024*1024){setStatus("請選擇 16 MB 以下照片");return}
    if((raw||sheet)&&!confirm("用新照片取代目前辨識文字？"))return
-   const reader=new FileReader()
-   reader.onload=()=>{const src=String(reader.result);setPhoto(src);show("");setManual(false);mark([]);change("");setStatus("");void autoRead(src,true)}
-   reader.onerror=()=>setStatus("無法開啟照片")
-   reader.readAsDataURL(f)
+   const src=URL.createObjectURL(f)
+   setPhoto(src);show("");setManual(false);mark([]);change("");setStatus("");void autoRead(src,true)
  }
  const units=new Set([...qUnits,"板",...rules.unitDefinitions.filter(u=>u.active).map(u=>u.name)])
  function parse(line:string):{label:string;draft?:Draft}{
@@ -186,7 +187,7 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
  {photo&&<>
  <div className="flex flex-wrap gap-2"><button type="button" disabled={working} className={button+" bg-emerald-900"} onClick={()=>{setManual(false);void autoRead()}}>PaddleOCR 重新辨識</button>
  <button type="button" disabled={working} className={button} onClick={()=>setManual(!manual)}>{manual?"收起框選":"備用框選辨識"}</button></div>
- <p className="text-xs text-zinc-400">首次載入約 60 MB，建議使用 Wi-Fi。照片留在裝置上。手寫單請逐項核對。</p>
+ <p className="text-xs text-zinc-400">首次載入約 46 MB，建議使用 Wi-Fi。照片留在裝置上。手寫單請逐項核對。</p>
  {seen&&<details><summary>查看辨識原文</summary><pre className="whitespace-pre-wrap break-all text-sm">{seen}</pre></details>}
  {!manual&&<img className="w-full" src={photo} alt="原單核對"/>}
  </>}
