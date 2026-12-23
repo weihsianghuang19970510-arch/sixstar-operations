@@ -15,7 +15,7 @@ export type QItem = {
 }
 export type QHistory = { q_code: string; q_unit_price: number; unit_name_snapshot: string; purchase_date: string }
 export const qKinds: QKind[] = ["食材", "餐點包材", "飲品", "飲品包材", "營運用品"]
-export const qUnits = ["公斤","台斤","公克","公升","毫升","箱","包","袋","桶","瓶","罐","個","盒","顆","支","片","份","條","捲","組","雙","杯","對","件","盤","張","斤","把","綑"]
+export const qUnits = ["公斤","台斤","公克","公升","毫升","箱","包","袋","桶","瓶","罐","個","盒","顆","支","片","份","條","捲","組","雙","杯","對","件","盤","張","斤","把","綑","板"]
 export function qBucket(kind?: QKind): PurchaseCostBucket {
   return kind === "食材" ? "food" : kind === "餐點包材" ? "packaging" : "other"
 }

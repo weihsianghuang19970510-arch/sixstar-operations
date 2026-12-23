@@ -1,6 +1,7 @@
+import {readLine,receiptLines,review,type ReadLine} from "../lib/receiptMatch"
 import ReceiptArea from "./ReceiptArea"
 import {useState, useRef, useEffect} from "react"
-import {qAmount,qSearch,qUnits,normalizeQ,type QItem,type QHistory} from "../lib/qCatalog"
+import {qSearch,qUnits,type QItem,type QHistory} from "../lib/qCatalog"
 import type {Product,SystemSettings} from "../types/domain"
 import {getProductPurchaseUnits} from "../data/settings"
 import {inputClass} from "./ui"
@@ -52,17 +53,19 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
  const [approved,approve]=useState(false)
  const file=useRef<HTMLInputElement>(null)
  const camera=useRef<HTMLInputElement>(null)
- function change(v:string){setRaw(v);approve(false)}
+ const [sheet,setSheet]=useState<ReadLine[]|null>(null)
+ const [bill,setBill]=useState("")
+ function change(v:string){setSheet(null);setBill("");setRaw(v);approve(false)}
  const [manual,setManual]=useState(false)
  const [seen,show]=useState("")
  const live=useRef<Worker|null>(null)
  useEffect(()=>()=>{live.current?.terminate()},[])
- async function autoRead(){
-   if(raw&&!confirm("重新辨識會取代目前的文字，繼續？"))return
+ async function autoRead(src=photo,fresh=false){
+   if(!fresh&&(raw||sheet)&&!confirm("重新辨識會取代目前的文字，繼續？"))return
    setWorking(true);change("");show("");setStatus("正在載入 PaddleOCR，首次下載較久…")
    let timer=0
    try{
-     const image=new Image();image.src=photo;await image.decode()
+     const image=new Image();image.src=src;await image.decode()
      const scale=Math.min(1,1800/Math.max(image.width,image.height))
      const c=document.createElement("canvas");c.width=Math.round(image.width*scale);c.height=Math.round(image.height*scale)
      const ctx=c.getContext("2d")!;ctx.drawImage(image,0,0,c.width,c.height)
@@ -81,17 +84,20 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
      })
      const table=groupBoxes(boxes)
      show(table.join("\n"))
-     const list=company?companyRows(table):table.filter(s=>/\d/.test(s)&&!/合計|日期|電話|單號/.test(s)).map(s=>{
-       const clean=s.replace(/(\d)(kg?|公斤|台斤|箱|包|袋|瓶|板)(?=\d)/ig,"$1$2 ")
-       return parse(clean).draft?clean:"待補 "+clean
-     })
+     if(!company){
+       const data=receiptLines(table)
+       setSheet(data.rows);setBill(data.total);approve(false)
+       setStatus("已擷取 "+data.rows.length+" 行，請比對原單，確認漏列與待補項目。")
+       return
+     }
+     const list=companyRows(table)
      change(list.join("\n"))
      setStatus(list.length?"找到 "+list.length+" 行候選。請比對原圖，補齊漏列及待補欄位，配貨量須確認實收。":"未找到可辨識明細，請改用框選或文字貼上。")
    }catch(e){setStatus((e instanceof Error?e.message:"辨識失敗")+"，請改用下方框選或文字貼上。");setManual(true)}
    finally{clearTimeout(timer);live.current?.terminate();live.current=null;setWorking(false)}
  }
  async function scan(source:string){
-   if(raw&&!confirm("重新辨識會取代目前文字，繼續？"))return
+   if((raw||sheet)&&!confirm("重新辨識會取代目前文字，繼續？"))return
    change("")
    setWorking(true);setStatus("載入本機辨識工具…")
    let worker:import("tesseract.js").Worker|undefined
@@ -129,9 +135,8 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
        change(ids.map((id,i)=>(/^\d{10}$/.test(id)?id:"待補品號")+" "+(aligned?nums[i]:"?")+"箱").join("\n"))
        setStatus("品號 "+ids.length+" 行、箱數 "+nums.length+" 行。"+(aligned&&ids.length?"請逐行核對品號、箱數及漏列。":"未自動配對，請重選範圍或手動補齊。"))
      }else{
-       const good=rows.map(x=>parse(x).draft?x:"待補明細")
-       change(good.join("\n"))
-       setStatus("辨識到 "+rows.length+" 行，其中 "+good.filter(x=>x==="待補明細").length+" 行待補。請比對原圖補齊漏項。手寫單建議改用文字貼上。")
+       const data=receiptLines(rows)
+       setSheet(data.rows);setBill(data.total);approve(false);setStatus("已擷取 "+data.rows.length+" 行，請逐項核對。")
      }
    }catch{setStatus("無法辨識，請改用 JPG、PNG 或貼上文字。")}
    finally{setWorking(false);void worker?.terminate()}
@@ -139,9 +144,9 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
  function choose(f?:File){
    if(!f)return
    if(f.size>16*1024*1024){setStatus("請選擇 16 MB 以下照片");return}
-   if(raw&&!confirm("用新照片取代目前辨識文字？"))return
+   if((raw||sheet)&&!confirm("用新照片取代目前辨識文字？"))return
    const reader=new FileReader()
-   reader.onload=()=>{const src=String(reader.result);setPhoto(src);show("");setManual(false);mark([]);change("");setStatus("")}
+   reader.onload=()=>{const src=String(reader.result);setPhoto(src);show("");setManual(false);mark([]);change("");setStatus("");void autoRead(src,true)}
    reader.onerror=()=>setStatus("無法開啟照片")
    reader.readAsDataURL(f)
  }
@@ -159,33 +164,27 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
      if(!box)return {label:"此品項未設定箱入數"}
      return {label:p.code+" "+p.name+" × "+n+" 箱 → "+Number(n)*box.factorToCostUnit+p.unit,draft:{productId:p.id,purchaseUnitId:box.unitId,quantity:n}}
    }
-   const m=s.match(/^(.+?)\s+(\d+(?:\.\d+)?)\s*([^\d\s]+)\s+(\d+(?:\.\d+)?)(?:\s+(\d+(?:\.\d+)?))?$/)
-   if(!m)return {label:"請填品名或 Q 碼、數量、單位、單價"}
-   const [,name,quantity,u,qPrice,total]=m
-   const qUnit=/^kg?$/i.test(u)?"公斤":u
-   const sum=qAmount(quantity,qPrice)
-   if(!units.has(qUnit)||!sum)return {label:"請核對單位、數量、單價"}
-   const found=qSearch(items,name,recent)
-   const exact=found.filter(x=>x.code===name.toUpperCase()||x.code==="Q"+name||normalizeQ(x.name)===normalizeQ(name))
-   const pick=exact.length===1?exact[0]:found.length===1?found[0]:undefined
-   if(!pick)return {label:"請改填 Q 碼 "+found.slice(0,3).map(x=>x.code+" "+x.name).join(" / ")}
-   const label=pick.code+" "+pick.name+" · "+quantity+qUnit+" × "+qPrice+" = "+sum
-   if(total!=null&&Number(total)!==sum)return {label:label+"，與單據不同，請核對後修正或移除末欄小計"}
-   return {label,draft:{qCode:pick.code,qUnit,qPrice,quantity}}
+   const r=readLine(s)
+   const {item,issue,sum}=review({...r,confirmed:!r.printed},items,recent,units)
+   if(!item||issue)return {label:issue+" "+qSearch(items,r.name,recent).slice(0,3).map(x=>x.code+" "+x.name).join(" / ")}
+   return {label:item.code+" "+item.name+" · "+r.quantity+r.unit+" × "+r.price+" = "+sum,draft:{qCode:item.code,qUnit:r.unit,qPrice:r.price,quantity:r.quantity}}
  }
  const lines=raw.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
- const parsed=lines.length<=100?lines.map(parse):[]
- const valid=parsed.length>0&&parsed.every(x=>x.draft)
+ const reviews=(sheet||[]).map(r=>review(r,items,recent,units))
+ const sheetSum=reviews.reduce((n,x)=>n+Math.round(x.sum*100),0)/100
+ const badBill=bill!==""&&Number(bill)!==sheetSum
+ const parsed=sheet?sheet.map((r,i)=>({label:reviews[i].issue,draft:reviews[i].issue?undefined:{qCode:reviews[i].item?.code,qUnit:r.unit,qPrice:r.price,quantity:r.quantity}})):lines.length<=100?lines.map(parse):[]
+ const valid=!badBill&&parsed.length>0&&parsed.every(x=>x.draft)
  return <div className="rounded-xl border border-zinc-700 p-3 space-y-3">
  <div className="flex gap-2 flex-wrap">
- {["拍照辨識","相簿選圖","文字貼上"].map((x,i)=><button type="button" className={button} key={x} disabled={working} onClick={()=>{setMode(x);if(i<2)(i?file:camera).current?.click()}}>{x}</button>)}
+ {["拍照辨識","相簿選圖","文字貼上"].map((x,i)=><button type="button" className={button} key={x} disabled={working} onClick={()=>{if(i===2&&sheet){if(!confirm("切換至文字輸入並清除核對明細？"))return;change("")}setMode(x);if(i<2)(i?file:camera).current?.click()}}>{x}</button>)}
  {mode&&<button type="button" disabled={working} className={button} onClick={()=>setMode("")}>收合</button>}</div>
  {[camera,file].map((ref,i)=><input className="hidden" key={i} ref={ref} type="file" accept="image/*" capture={i?undefined:"environment"} onChange={e=>{choose(e.target.files?.[0]);e.target.value=""}}/>)}
  {mode&&<>
  <p className="text-xs text-zinc-400">每次一張，請先裁掉多餘背景。照片僅在本機處理，首次需下載字庫。手寫建議貼上文字。</p>
  <p role="status" className="text-sm text-amber-300">{status}</p>
  {photo&&<>
- <div className="flex flex-wrap gap-2"><button type="button" disabled={working} className={button+" bg-emerald-900"} onClick={()=>{setManual(false);void autoRead()}}>PaddleOCR 整張辨識</button>
+ <div className="flex flex-wrap gap-2"><button type="button" disabled={working} className={button+" bg-emerald-900"} onClick={()=>{setManual(false);void autoRead()}}>PaddleOCR 重新辨識</button>
  <button type="button" disabled={working} className={button} onClick={()=>setManual(!manual)}>{manual?"收起框選":"備用框選辨識"}</button></div>
  <p className="text-xs text-zinc-400">首次載入約 60 MB，建議使用 Wi-Fi。照片留在裝置上。手寫單請逐項核對。</p>
  {seen&&<details><summary>查看辨識原文</summary><pre className="whitespace-pre-wrap break-all text-sm">{seen}</pre></details>}
@@ -198,10 +197,32 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
  <button type="button" className={button} disabled={working} onClick={()=>mark([])}>重選</button>
  <button type="button" className={button} disabled={working||pts.length!==needed||pts.some((_,i)=>i%2===0&&(rect(i).w<.006||rect(i).h<.006))} onClick={()=>void scan(photo)}>開始辨識</button></div></>}
 
+ {sheet!==null&&!company?<div className="space-y-3">
+ <p className="text-sm">逐行對照原單。K、kg 統一顯示公斤，台斤和包裝單位保留原單計價。</p>
+ {sheet.map((r,i)=>{
+ const {item,choices,sum,issue}=reviews[i]
+ const patch=(x:Partial<ReadLine>)=>{setSheet(sheet.map((a,j)=>i===j?{...a,confirmed:false,...x}:a));approve(false)}
+ return <section key={i} className="rounded-lg border border-zinc-700 p-3 space-y-2">
+ <div className="flex justify-between text-xs text-zinc-400"><span className="break-all">{i+1} · {r.source}</span><button type="button" className="shrink-0 px-2" onClick={()=>{setSheet(sheet.filter((_,j)=>j!==i));approve(false)}}>移除此行</button></div>
+ <label className="block text-sm">Q 碼或品名<input className={inputClass} value={r.name} onChange={e=>patch({name:e.target.value})}/></label>
+ {item?<strong className="block text-emerald-300">{item.code} · {item.name} · {item.kind}</strong>:choices.slice(0,6).map(x=><button key={x.code} type="button" className={button} onClick={()=>patch({name:x.code})}>{x.code} {x.name}</button>)}
+ <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+ {(["quantity","unit","price","amount"] as const).map((k,j)=><label key={k} className="text-sm">{["數量","單位","單價","原單小計"][j]}{k==="unit"?<select className={inputClass} value={r.unit} onChange={e=>patch({unit:e.target.value})}><option value="">選單位</option>{[...units].map(u=><option key={u}>{u}</option>)}</select>:<input className={inputClass} inputMode="decimal" value={r[k]} onChange={e=>patch({[k]:e.target.value})}/>}</label>)}
+ </div>
+ <p className="text-sm">計算小計 {sum.toFixed(2)} 元 <span className="text-amber-300">{issue}</span></p>
+ {item&&(!r.amount||r.unit!==item.default_unit||r.printed)&&<label className="block text-sm"><input type="checkbox" checked={r.confirmed} onChange={e=>patch({confirmed:e.target.checked})}/> 已對照原單確認品號、品名、單位及小計</label>}
+ </section>})}
+ <button type="button" className={button} onClick={()=>{setSheet([...sheet,readLine("")]);approve(false)}}>補一行</button>
+ <p>明細合計 {sheetSum.toFixed(2)} 元</p>
+ <label className="block">原單總額（如有）<input className={inputClass} inputMode="decimal" value={bill} onChange={e=>{setBill(e.target.value);approve(false)}}/></label>
+ {badBill&&<p className="text-amber-300">明細與原單總額不符，請檢查漏列、重複或金額。</p>}
+ <button type="button" className={button} onClick={()=>{if(confirm("清除核對中的明細並切換文字輸入？"))change("")}}>改用文字貼上</button>
+ </div>:<>
  <label className="text-sm block">每行一項，欄位用空格或 Tab 分開。{company?"公司品號 箱數（請核對實收）":"品名或 Q 碼 數量 單位 單價 小計可省略"}</label>
  <textarea aria-label="單據文字" className={inputClass+" min-h-36 text-base"} disabled={working} value={raw} onChange={e=>change(e.target.value)} placeholder={company?"6508000432 4箱\nP002 8箱":"Q20015 55 公斤 45 2475\n木耳 0.5 公斤 100"}/>
  {lines.length>100&&<p>每次最多 100 行</p>}
  {parsed.map((x,i)=><p key={i} className={x.draft?"text-sm text-emerald-300":"text-sm text-amber-300"}>{i+1}. {x.label}</p>)}
+ </>}
  {valid&&<label className="block text-sm"><input type="checkbox" checked={approved} onChange={e=>approve(e.target.checked)}/> 已核對 {parsed.length} 項、實收數量、單位及金額，確認無漏列或重複</label>}
  <button type="button" className={button} disabled={!valid||!approved||working} onClick={()=>{apply(parsed.map(x=>x.draft!));change("");setPhoto("");setStatus("");setMode("")}}>帶入明細，尚不入帳</button>
  </>}
