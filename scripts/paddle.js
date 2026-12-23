@@ -13,15 +13,17 @@ self.onmessage=async ({data})=>{
        const res=await original(input,attempt?{...init,cache:"reload"}:init)
        if(!res.ok)throw Error("HTTP "+res.status)
        return res
-     }catch(err){if(attempt)throw Error(label+"下載失敗 "+String(err).slice(0,50))}
+     }catch(err){if(attempt)throw Error(label+"下載失敗 "+String(err))}
    }
  }
  const root=location.origin+'/ocr/'
- const size=self.location.search==="?tiny"?"tiny":"small"
+ const query=new URLSearchParams(self.location.search)
+ const size=query.has("tiny")?"tiny":"small"
+ const compat=self.location.pathname.endsWith("ios4.js")
  const models={det:root+size+'-det.tar',rec:root+size+'-rec.tar'}
- const o=await PaddleOCR.create({textRecognitionBatchSize:size==='tiny'?1:3,textDetectionModelName:"PP-OCRv6_"+size+"_det",textDetectionModelAsset:{url:models.det},textRecognitionModelName:"PP-OCRv6_"+size+"_rec",textRecognitionModelAsset:{url:models.rec},ortOptions:{backend:"wasm",numThreads:1,proxy:false,wasmPaths:{wasm:root+"ort-wasm-simd-threaded.wasm"}}})
+ const o=await PaddleOCR.create({textRecognitionBatchSize:size==='tiny'?1:3,textDetectionModelName:"PP-OCRv6_"+size+"_det",textDetectionModelAsset:{url:models.det},textRecognitionModelName:"PP-OCRv6_"+size+"_rec",textRecognitionModelAsset:{url:models.rec},ortOptions:{backend:"wasm",numThreads:1,proxy:false,wasmPaths:compat?root:{wasm:root+"ort-wasm-simd-threaded.wasm"},...(compat?{simd:!query.has("basic")}:{})}})
  self.postMessage({ready:true})
  const mat=cv.matFromImageData(data);const [r]=await o.predict(mat,size==="tiny"?{textDetLimitType:"max",textDetLimitSideLen:960}:{});mat.delete()
  self.postMessage({items:r.items})
- }catch(e){self.postMessage({error:String(e).slice(0,140)})}
+ }catch(e){self.postMessage({error:String(e)})}
 }

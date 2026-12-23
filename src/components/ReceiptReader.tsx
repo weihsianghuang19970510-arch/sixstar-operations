@@ -66,6 +66,7 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
  company:boolean;products:Product[];items:QItem[];rules:SystemSettings;recent:QHistory[];apply:(rows:Draft[])=>void
 }){
  const [raw,setRaw]=useState("")
+ const [diagnostic,setDiagnostic]=useState("")
  const [status,setStatus]=useState("")
  const [working,setWorking]=useState(false)
  const [photo,setPhoto]=useState("")
@@ -81,8 +82,9 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
  const [seen,show]=useState("")
  const live=useRef<Worker|null>(null)
  useEffect(()=>()=>{live.current?.terminate()},[])
- async function autoRead(src=photo,fresh=false,tiny=mobileOCR):Promise<void>{
+ async function autoRead(src=photo,fresh=false,tiny=mobileOCR,basic=false):Promise<void>{
    if(!fresh&&(raw||sheet)&&!confirm("重新辨識會取代目前的文字，繼續？"))return
+   if(!basic)setDiagnostic("")
    setWorking(true);change("");show("");setStatus(tiny?"正在載入輕量模式…":"正在載入 PP-OCRv6…")
    let timer=0
    try{
@@ -92,17 +94,17 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
      const ctx=c.getContext("2d")!;ctx.drawImage(image,0,0,c.width,c.height)
      const data=ctx.getImageData(0,0,c.width,c.height)
      c.width=c.height=1;image.removeAttribute("src")
-     const worker=new Worker("/ocr/reader6-mobile.js"+(tiny?"?tiny":""),{type:"module"})
+     const worker=new Worker((mobileOCR||basic?"/ocr/reader6-ios4.js":"/ocr/reader6-desktop4.js")+(basic?"?tiny&basic":tiny?"?tiny":""),{type:"module"})
      live.current=worker
      const boxes=await new Promise<Box[]>((resolve,reject)=>{
        stop.current=()=>reject(new Error("已停止"))
        timer=window.setTimeout(()=>reject(new Error("辨識逾時")),110000)
        worker.onerror=e=>reject(new Error("辨識程式載入失敗 "+(e.message||"（請確認裝置記憶體與網路）")))
        worker.onmessage=e=>{
-         if(e.data.stage)setStatus(e.data.stage)
+         if(e.data.stage)setStatus((basic?"相容模式 · ":"")+e.data.stage)
          else if(e.data.ready)setStatus("正在本機讀取品號與數量…")
          else if(Array.isArray(e.data.items))resolve(e.data.items)
-         else reject(new Error("辨識失敗："+String(e.data.error||"未知錯誤").slice(0,100)))
+         else reject(new Error("辨識失敗："+String(e.data.error||"未知錯誤")))
        }
        worker.postMessage(data,[data.data.buffer])
      })
@@ -119,11 +121,13 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
      setStatus(list.length?"找到 "+list.length+" 行候選。請比對原圖，補齊漏列及待補欄位，配貨量須確認實收。":"未找到可辨識明細，請用輕量模式或文字貼上。")
     }catch(e){
      const reason=e instanceof Error?e.message:"辨識失敗"
-     if(!tiny&&reason!=="已停止"&&live.current){
+     if(!basic&&reason!=="已停止"&&live.current){
        clearTimeout(timer);live.current.terminate();live.current=null
-       await autoRead(src,true,true);return
+       setDiagnostic("第一次辨識："+reason)
+       await autoRead(src,true,true,true);return
      }
-     setStatus(/out of memory|memory access|allocation failed/i.test(reason)?"裝置記憶體不足，請用相簿的原況文字複製明細，再按「文字貼上」。":reason==="已停止"?reason:reason+"，請改用文字貼上。")
+     if(reason!=="已停止")setDiagnostic(old=>[old,(basic?"相容模式：":"")+reason].filter(Boolean).join("\n"))
+     setStatus(reason==="已停止"?reason:"無法完成辨識，請展開錯誤詳情。已保留照片，可改用文字貼上。")
    }
    finally{stop.current=null;clearTimeout(timer);live.current?.terminate();live.current=null;setWorking(false)}
  }
@@ -167,6 +171,7 @@ export default function ReceiptReader({company,products,items,rules,recent,apply
  {mode&&<>
  <p className="text-xs text-zinc-400">一次拍一張，讓單據四角入鏡。金額或品號不符時，請對照原單修正。</p>
  <p role="status" className="text-sm text-amber-300">{status}</p>
+ {diagnostic&&!working&&<details className="min-w-0 text-sm"><summary>辨識錯誤詳情</summary><pre className="whitespace-pre-wrap break-all text-xs select-text">{diagnostic}</pre></details>}
  {photo&&<>
  <div className="flex gap-2 flex-wrap">
  {working?<button type="button" className={button} onClick={()=>stop.current?.()}>停止辨識</button>:<>
